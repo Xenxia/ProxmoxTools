@@ -9,35 +9,38 @@ on:
 permissions:
   contents: read
 
+env:
+  NFPM_VERSION: v2.49.2
+
 jobs:
-  # Liste les dossiers qui contiennent un tool.conf : chaque outil a son job Go.
+  # Dossiers d'outils Go (go.mod + nfpm.yaml) : chacun a son job de test.
   discover:
     runs-on: ubuntu-latest
     outputs:
-      tools: ${{ steps.list.outputs.tools }}
+      go-tools: ${{ steps.list.outputs.go-tools }}
     steps:
       - uses: actions/checkout@v7
       - id: list
         run: |
-          tools=$(for f in */tool.conf; do [ -e "$f" ] && dirname "$f"; done | jq -R . | jq -cs .)
-          echo "tools=$tools" >> "$GITHUB_OUTPUT"
-          echo "Outils : $tools"
+          tools=$(for f in */nfpm.yaml; do d=$(dirname "$f"); [ -f "$d/go.mod" ] && echo "$d"; done | jq -R . | jq -cs .)
+          echo "go-tools=$tools" >> "$GITHUB_OUTPUT"
+          echo "Outils Go : $tools"
 
   shell:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: ShellCheck
-        run: shellcheck setup-update.sh scripts/*.sh
+        run: shellcheck ./scripts/*.sh ./*/*.sh
 
   go:
     needs: discover
-    if: needs.discover.outputs.tools != '[]'
+    if: needs.discover.outputs.go-tools != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        tool: ${{ fromJSON(needs.discover.outputs.tools) }}
+        tool: ${{ fromJSON(needs.discover.outputs.go-tools) }}
     defaults:
       run:
         working-directory: ${{ matrix.tool }}
@@ -56,42 +59,67 @@ jobs:
           fi
       - run: go vet ./...
       - run: go test ./...
-      - run: go build ./...
 
-  # Sur main : compile tous les outils et publie le résultat sur la branche
-  # orpheline `dist`, lue par setup-update via raw.githubusercontent.com.
-  publish:
+  # Construit les .deb et le dépôt APT, puis le teste avec apt sur le runner.
+  # Sur main, le dépôt part sur GitHub Pages.
+  package:
     needs: [shell, go]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: publish-dist
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: false
-      - name: Build
-        run: scripts/build-tools.sh "$RUNNER_TEMP/dist"
-      - name: Publish to dist branch
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Install nfpm and apt-utils
         run: |
-          cd "$RUNNER_TEMP/dist"
-          cat > README.md <<EOF
-          # Branche générée automatiquement
+          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@${NFPM_VERSION}"
+          sudo apt-get install -y -q apt-utils
+      - name: Import signing key
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -n "$APT_GPG_PRIVATE_KEY" ]; then
+            echo "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+          elif [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "::error::secret APT_GPG_PRIVATE_KEY manquant : impossible de publier un dépôt signé"
+            exit 1
+          else
+            echo "::notice::pas de clé : clé jetable pour tester le dépôt"
+            gpg --batch --passphrase '' --quick-gen-key "ProxmoxTool CI test <ci@example.invalid>" ed25519 sign never
+          fi
+          echo "APT_GPG_KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
+      - name: Build packages and APT repository
+        run: scripts/build-packages.sh "$RUNNER_TEMP/site"
+      - name: Smoke test with apt
+        run: |
+          cd "$RUNNER_TEMP/site"
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          sleep 1
+          export PT_APT_URL=http://127.0.0.1:8765 NO_COLOR=1
+          sudo -E bash setup-update.sh setup
+          setup-update --version
+          sudo setup-update list | tee list.txt
+          grep -q 'setup-update - v' list.txt
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: ${{ runner.temp }}/site
 
-          Ne pas modifier : cette branche est réécrite par la CI à chaque push sur main
-          (commit ${GITHUB_SHA}). Voir setup-update.sh sur main.
-          EOF
-          git init -q -b dist
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -qm "dist: ${GITHUB_SHA::7}"
-          # Un seul commit, poussé en force : la branche ne grossit pas.
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dist
+  deploy:
+    needs: package
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

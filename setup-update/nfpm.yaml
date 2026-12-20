@@ -1,0 +1,25 @@
+# Paquet Debian de setup-update, construit par scripts/build-packages.sh (nfpm).
+# build.sh copie setup-update.sh dans build/ en y écrivant cette version.
+
+name: setup-update
+version: 2.0.0
+arch: all
+platform: linux
+section: admin
+priority: optional
+maintainer: Xenxia <xenxia.dev+github@proton.me>
+homepage: https://github.com/Xenxia/ProxmoxTool
+license: MIT
+description: |
+  Installe et met à jour les outils ProxmoxTool
+  Menu et commandes autour d'apt pour le dépôt APT de ProxmoxTool.
+
+depends:
+  - apt
+  - curl | wget
+
+contents:
+  - src: build/setup-update
+    dst: /usr/bin/setup-update
+    file_info:
+      mode: 0755
