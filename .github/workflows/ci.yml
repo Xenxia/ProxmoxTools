@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Liste les dossiers qui contiennent un tool.conf : chaque outil a son job Go.
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      tools: ${{ steps.list.outputs.tools }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: |
+          tools=$(for f in */tool.conf; do [ -e "$f" ] && dirname "$f"; done | jq -R . | jq -cs .)
+          echo "tools=$tools" >> "$GITHUB_OUTPUT"
+          echo "Outils : $tools"
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: ShellCheck
+        run: shellcheck setup-update.sh scripts/*.sh
+
+  go:
+    needs: discover
+    if: needs.discover.outputs.tools != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.discover.outputs.tools) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: ${{ matrix.tool }}/go.sum
+      - name: gofmt
+        # Avertissement seulement tant que le code n'est pas formaté.
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::warning title=gofmt (${{ matrix.tool }})::fichiers non formatés : $(echo "$unformatted" | tr '\n' ' ')"
+          fi
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build ./...
+
+  # Sur main : compile tous les outils et publie le résultat sur la branche
+  # orpheline `dist`, lue par setup-update via raw.githubusercontent.com.
+  publish:
+    needs: [shell, go]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-dist
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Build
+        run: scripts/build-tools.sh "$RUNNER_TEMP/dist"
+      - name: Publish to dist branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          cat > README.md <<EOF
+          # Branche générée automatiquement
+
+          Ne pas modifier : cette branche est réécrite par la CI à chaque push sur main
+          (commit ${GITHUB_SHA}). Voir setup-update.sh sur main.
+          EOF
+          git init -q -b dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "dist: ${GITHUB_SHA::7}"
+          # Un seul commit, poussé en force : la branche ne grossit pas.
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dist
