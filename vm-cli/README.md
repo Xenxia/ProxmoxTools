@@ -1,0 +1,57 @@
+# vm-cli
+
+`vm` drives Proxmox VMs (qm) and containers (pct) with one command, on one node or a whole cluster.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `vm list [--sort uptime -r] [--status running] [--type ct] [--node pve1] [--json]` | List guests of the cluster |
+| `vm config <vmid> [--current] [--snapshot s] [--json]` | Configuration grouped by section |
+| `vm start <vmid>...` | Start |
+| `vm stop <vmid>... [--force] [--kill] [--timeout 3m]` | Clean shutdown; `--force` kills after the timeout, `--kill` stops at once |
+| `vm reboot <vmid>...` | Reboot running guests |
+| `vm clone <vmid> [newid] [--name] [--full] [--storage] [--target] ...` | Clone; without `newid` the next free VMID is used |
+| `vm backup <vmid>... [--storage] [--mode snapshot] [--compress zstd] [--notes]` | vzdump; unset options keep `/etc/vzdump.conf` |
+| `vm destroy <vmid>... [--purge] [--yes]` (aliases `delete`, `rm`) | Delete stopped guests, after typing each VMID; `all` is refused |
+| `vm console <vmid>` | `pct console` / `qm terminal`, on the guest's node only |
+
+`<vmid>` accepts `100`, `100.101`, `100,101`, `100-105`, a guest name, or `all`.
+Flags can go before or after the VMIDs.
+
+## Where it runs
+
+- **On a Proxmox node (default)**: uses `pvesh`, needs root. Nothing to configure.
+- **From any machine**: set an API token and `vm` uses the REST API.
+
+```sh
+export PVE_HOST=pve1.lan            # host[:port], port 8006 by default
+export PVE_TOKEN_ID='root@pam!vm'   # Datacenter > Permissions > API Tokens
+export PVE_TOKEN_SECRET=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+export PVE_INSECURE=1               # only for a self-signed certificate
+vm list
+```
+
+`console` is the only command that needs the node itself.
+
+## Code layout
+
+```
+main.go                 entry point
+internal/pve/           Proxmox API: Backend (pvesh | HTTP), guests, tasks, vzdump
+internal/selector/      "100.101", "100-105", names, all -> guests
+internal/ui/            progress lines, colors, table, prompts
+internal/cli/           one file per command
+```
+
+Every action starts a Proxmox task and waits for its real result (`/tasks/{upid}/status`),
+so errors shown are the ones Proxmox reports.
+
+## Develop
+
+```sh
+go vet ./... && go test -race ./...
+go build -ldflags "-X vm-cli/internal/cli.Version=2.0.0" -o vm .
+```
+
+The tests in `internal/cli` run every command against a fake Proxmox API, no node needed.

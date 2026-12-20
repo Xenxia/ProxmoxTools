@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NFPM_VERSION: v2.49.2
+
+jobs:
+  # Dossiers d'outils Go (go.mod + nfpm.yaml) : chacun a son job de test.
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      go-tools: ${{ steps.list.outputs.go-tools }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: |
+          tools=$(for f in */nfpm.yaml; do d=$(dirname "$f"); [ -f "$d/go.mod" ] && echo "$d"; done | jq -R . | jq -cs .)
+          echo "go-tools=$tools" >> "$GITHUB_OUTPUT"
+          echo "Outils Go : $tools"
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: ShellCheck
+        run: shellcheck ./scripts/*.sh ./*/*.sh
+
+  go:
+    needs: discover
+    if: needs.discover.outputs.go-tools != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.discover.outputs.go-tools) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: ${{ matrix.tool }}/go.sum
+      - name: gofmt
+        # Avertissement seulement tant que le code n'est pas formaté.
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::warning title=gofmt (${{ matrix.tool }})::fichiers non formatés : $(echo "$unformatted" | tr '\n' ' ')"
+          fi
+      - run: go vet ./...
+      - run: go test ./...
+
+  # Construit les .deb et le dépôt APT, puis le teste avec apt sur le runner.
+  # Sur main, le dépôt part sur GitHub Pages.
+  package:
+    needs: [shell, go]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Install nfpm and apt-utils
+        run: |
+          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@${NFPM_VERSION}"
+          sudo apt-get install -y -q apt-utils
+      - name: Import signing key
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -n "$APT_GPG_PRIVATE_KEY" ]; then
+            echo "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+          elif [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "::error::secret APT_GPG_PRIVATE_KEY manquant : impossible de publier un dépôt signé"
+            exit 1
+          else
+            echo "::notice::pas de clé : clé jetable pour tester le dépôt"
+            gpg --batch --passphrase '' --quick-gen-key "ProxmoxTool CI test <ci@example.invalid>" ed25519 sign never
+          fi
+          echo "APT_GPG_KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
+      - name: Build packages and APT repository
+        run: scripts/build-packages.sh "$RUNNER_TEMP/site"
+      - name: Smoke test with apt
+        run: |
+          cd "$RUNNER_TEMP/site"
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          sleep 1
+          export PT_APT_URL=http://127.0.0.1:8765 NO_COLOR=1
+          sudo -E bash setup-update.sh setup
+          setup-update --version
+          sudo setup-update list | tee list.txt
+          grep -q 'setup-update - v' list.txt
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: package
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

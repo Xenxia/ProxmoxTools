@@ -1,0 +1,30 @@
+# Paquet Debian de vm-cli, construit par scripts/build-packages.sh (nfpm).
+# Doc du format : https://nfpm.goreleaser.com/configuration/
+#
+# Pour publier une nouvelle version : changer `version` puis merger dans main.
+
+name: vm-cli
+version: 2.0.0
+# Remplacé au build par amd64 puis arm64 (mettre `all` pour un script).
+arch: ${GOARCH}
+platform: linux
+section: admin
+priority: optional
+maintainer: Xenxia <xenxia.dev+github@proton.me>
+homepage: https://github.com/Xenxia/ProxmoxTool
+license: MIT
+description: |
+  CLI qui regroupe les commandes qm, pct et vzdump de Proxmox VE
+  vm liste, démarre, arrête, redémarre, clone, sauvegarde et supprime
+  les VM et conteneurs de tout le cluster.
+
+# vm appelle pvesh, fourni par pve-manager (ou l'API REST si PVE_HOST est défini).
+depends:
+  - pve-manager
+
+contents:
+  # build/vm est produit par scripts/build-packages.sh (go build).
+  - src: build/vm
+    dst: /usr/bin/vm
+    file_info:
+      mode: 0755
