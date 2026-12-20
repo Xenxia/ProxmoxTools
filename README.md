@@ -22,31 +22,47 @@
 
 ## Installation
 
-On the Proxmox host, as root:
+Every tool is a Debian package published in a signed APT repository
+(GitHub Pages: https://xenxia.github.io/ProxmoxTool). On the Proxmox host, as root:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Xenxia/ProxmoxTool/dist/setup-update.sh) install setup-update
+bash <(curl -fsSL https://xenxia.github.io/ProxmoxTool/setup-update.sh) setup
 setup-update            # interactive menu
-setup-update list       # status of every tool
+setup-update list       # status of every tool in the repository
 setup-update install vm-cli
-setup-update update     # update everything that is installed
+setup-update update     # update every installed tool
 ```
 
-`setup-update` reads the tool list from `index.tsv` on the `dist` branch, which
-the CI rebuilds on every push to `main`. Binaries are checked against `SHA256SUMS`
-before being installed in `/usr/local/bin` (amd64 and arm64).
+`setup` adds the repository key (`/etc/apt/keyrings/proxmoxtool.gpg`) and the
+source (`/etc/apt/sources.list.d/proxmoxtool.sources`), then installs the
+`setup-update` package itself. After that plain `apt` works too
+(`apt install vm-cli`, `apt upgrade`).
 
 ## Adding a tool
 
-1. Create a folder at the repository root with a Go module.
-2. Add a `tool.conf` in it (copy `vm-cli/tool.conf`): `NAME`, `CMD`, `VERSION`,
-   `DESCRIPTION`, `MAIN`, and optionally `VERSION_VAR`, the Go variable that
-   receives `VERSION` at build time.
-3. The tool must print its version on `<cmd> --version`.
-4. Merge into `main`: the CI builds it and `setup-update` offers it. Nothing to
-   edit in `setup-update.sh`. Bump `VERSION` to ship an update.
+1. Create a folder at the repository root.
+2. Describe the package in `<tool>/nfpm.yaml` ([nfpm format](https://nfpm.goreleaser.com/configuration/)):
+   name, version, description, dependencies, and the files to install from `build/`.
+   Copy `vm-cli/nfpm.yaml`. Use `arch: ${GOARCH}` for a binary, `arch: all` for a script.
+3. How it is built:
+   - Go module: built automatically. `tool.conf` sets `MAIN`, `BIN` (file name in
+     `build/`) and `VERSION_VAR` (Go variable that receives the package version).
+   - Anything else: a `build.sh` that writes into `$BUILD_DIR` (see `setup-update/build.sh`).
+4. Merge into `main`: the CI builds the `.deb`, publishes the repository and
+   `setup-update` lists it. Bump `version` in `nfpm.yaml` to ship an update.
 
-Build locally: `scripts/build-tools.sh` (output in `dist/`).
+Build locally: `scripts/build-packages.sh` (needs `nfpm` and `apt-utils`, output in `dist/`).
+
+## Repository setup (once)
+
+- Settings > Pages > Source: **GitHub Actions**.
+- Settings > Secrets and variables > Actions: secret `APT_GPG_PRIVATE_KEY`, an
+  armored private key without passphrase used to sign the repository:
+
+  ```bash
+  gpg --batch --passphrase '' --quick-gen-key "ProxmoxTool APT <you@example.com>" ed25519 sign never
+  gpg --armor --export-secret-keys "ProxmoxTool APT" > apt-key.asc   # paste into the secret, then delete the file
+  ```
 
 ## [Wiki](https://github.com/Xenxia/ProxmoxTool/wiki)
 
