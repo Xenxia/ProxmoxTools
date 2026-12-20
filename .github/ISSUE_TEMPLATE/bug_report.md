@@ -25,7 +25,7 @@ If applicable, add screenshots to help explain your problem.
 
 **Informations OS(please complete the following information):**
  - Proxmox Version: 
- - Python Version:
+ - Tool and version (e.g. `vm --version`):
 
 **Additional context**
 Add any other context about the problem here.
