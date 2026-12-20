@@ -1,0 +1,199 @@
+package cli
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"vm-cli/internal/pve"
+)
+
+// fakePVE is a tiny Proxmox API: enough for the commands, end to end over
+// the HTTP backend.
+type fakePVE struct {
+	mu    sync.Mutex
+	calls []string
+	forms map[string]string // last body per path
+}
+
+const testUPID = "UPID:pve1:0001:0002:0003:task:100:root@pam:"
+
+func (f *fakePVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	body, _ := io.ReadAll(r.Body)
+	path := strings.TrimPrefix(r.URL.Path, "/api2/json")
+	f.calls = append(f.calls, r.Method+" "+path)
+	q := r.URL.RawQuery
+	if len(body) > 0 {
+		q = string(body)
+	}
+	f.forms[r.Method+" "+path] = q
+	f.mu.Unlock()
+
+	if r.Header.Get("Authorization") != "PVEAPIToken=root@pam!t=s3cret" {
+		http.Error(w, "no auth", http.StatusUnauthorized)
+		return
+	}
+	data := func(v any) { _ = json.NewEncoder(w).Encode(map[string]any{"data": v}) }
+	switch {
+	case path == "/cluster/resources":
+		data([]map[string]any{
+			{"vmid": 100, "name": "web", "node": "pve1", "type": "qemu", "status": "running", "uptime": 3700, "cpu": 0.05, "maxcpu": 2, "mem": 1 << 30, "maxmem": 2 << 30},
+			{"vmid": 101, "name": "db", "node": "pve1", "type": "lxc", "status": "stopped"},
+			{"vmid": 1000, "name": "tpl", "node": "pve1", "type": "qemu", "status": "stopped", "template": 1},
+		})
+	case path == "/cluster/nextid":
+		data("102")
+	case strings.HasSuffix(path, "/config"):
+		data(map[string]any{"name": "web", "cores": 2, "memory": 2048, "net0": "virtio=AA:BB,bridge=vmbr0", "scsi0": "local-lvm:vm-100-disk-0,size=32G", "digest": "abc"})
+	case strings.Contains(path, "/tasks/") && strings.HasSuffix(path, "/status"):
+		data(map[string]any{"status": "stopped", "exitstatus": "OK"})
+	case r.Method == "POST" || r.Method == "DELETE":
+		data(testUPID)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func run(t *testing.T, f *fakePVE, srv *httptest.Server, args ...string) (string, int) {
+	t.Helper()
+	pve.PollInterval = 0
+	old := os.Stdout
+	r, w, _ := os.Pipe()
+	os.Stdout = w
+	full := append([]string{"vm", "--host", srv.URL, "--token-id", "root@pam!t", "--token-secret", "s3cret", "--insecure"}, args...)
+	code := Run(full)
+	w.Close()
+	os.Stdout = old
+	out, _ := io.ReadAll(r)
+	return string(out), code
+}
+
+func newFake(t *testing.T) (*fakePVE, *httptest.Server) {
+	f := &fakePVE{forms: map[string]string{}}
+	srv := httptest.NewTLSServer(f)
+	t.Cleanup(srv.Close)
+	return f, srv
+}
+
+func TestListAndConfig(t *testing.T) {
+	f, srv := newFake(t)
+	out, code := run(t, f, srv, "list", "--sort", "id", "-r")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if i, j := strings.Index(out, "1000"), strings.Index(out, "web"); i < 0 || j < 0 || i > j {
+		t.Errorf("reverse numeric sort expected 1000 first:\n%s", out)
+	}
+	if !strings.Contains(out, "1h 1m") || !strings.Contains(out, "template") {
+		t.Errorf("uptime or template missing:\n%s", out)
+	}
+
+	out, code = run(t, f, srv, "config", "100")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	for _, want := range []string{"General", "CPU / Memory", "2048 MiB (2.0 GiB)", "Disks", "Network"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("config output misses %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "digest") {
+		t.Error("digest should be hidden")
+	}
+}
+
+func TestPowerCommands(t *testing.T) {
+	f, srv := newFake(t)
+	out, code := run(t, f, srv, "start", "100.101")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if !strings.Contains(out, "already running") || !strings.Contains(out, "started") {
+		t.Errorf("start output:\n%s", out)
+	}
+	if f.forms["POST /nodes/pve1/lxc/101/status/start"] == "" && !contains(f.calls, "POST /nodes/pve1/lxc/101/status/start") {
+		t.Errorf("101 not started: %v", f.calls)
+	}
+
+	_, code = run(t, f, srv, "stop", "web", "--force", "--timeout", "30s")
+	if code != 0 {
+		t.Fatal("stop failed")
+	}
+	form := f.forms["POST /nodes/pve1/qemu/100/status/shutdown"]
+	if !strings.Contains(form, "forceStop=1") || !strings.Contains(form, "timeout=30") {
+		t.Errorf("shutdown form %q", form)
+	}
+
+	_, code = run(t, f, srv, "stop", "999")
+	if code != 2 {
+		t.Errorf("unknown vmid should exit 2, got %d", code)
+	}
+}
+
+func TestCloneBackupDestroy(t *testing.T) {
+	f, srv := newFake(t)
+
+	if out, code := run(t, f, srv, "clone", "100", "--name", "web02", "--full"); code != 0 {
+		t.Fatalf("clone exit %d: %s", code, out)
+	}
+	form := f.forms["POST /nodes/pve1/qemu/100/clone"]
+	for _, want := range []string{"newid=102", "name=web02", "full=1"} {
+		if !strings.Contains(form, want) {
+			t.Errorf("clone form %q misses %s", form, want)
+		}
+	}
+	if _, code := run(t, f, srv, "clone", "100", "101"); code != 2 {
+		t.Error("clone to a used VMID should exit 2")
+	}
+
+	if out, code := run(t, f, srv, "backup", "100", "--storage", "pbs", "--mode", "snapshot"); code != 0 {
+		t.Fatalf("backup exit %d: %s", code, out)
+	}
+	form = f.forms["POST /nodes/pve1/vzdump"]
+	if !strings.Contains(form, "vmid=100") || !strings.Contains(form, "storage=pbs") {
+		t.Errorf("vzdump form %q", form)
+	}
+
+	if _, code := run(t, f, srv, "destroy", "100", "--yes"); code != 2 {
+		t.Error("destroying a running guest should exit 2")
+	}
+	if _, code := run(t, f, srv, "rm", "all", "--yes"); code != 2 {
+		t.Error("destroy all should be refused")
+	}
+	if out, code := run(t, f, srv, "delete", "101", "--yes", "--purge"); code != 0 {
+		t.Fatalf("destroy exit %d: %s", code, out)
+	}
+	if form := f.forms["DELETE /nodes/pve1/lxc/101"]; form != "purge=1" {
+		t.Errorf("destroy query %q", form)
+	}
+}
+
+func contains(xs []string, s string) bool {
+	for _, x := range xs {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func TestNaturalLess(t *testing.T) {
+	if !naturalLess("net2", "net10") || naturalLess("net10", "net2") {
+		t.Error("natural order")
+	}
+}
+
+func TestReorder(t *testing.T) {
+	app := NewApp()
+	got := strings.Join(Reorder(app, []string{"vm", "--host", "h", "stop", "100", "--timeout", "30s", "101", "-f"}), " ")
+	want := "vm --host h stop --timeout 30s -f 100 101"
+	if got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
