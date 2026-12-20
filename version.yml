@@ -1,7 +1,0 @@
-software:
-  vm_cli:
-    version: "1.0.0"
-    cmd: "vm"
-    install_path: "/usr/local/bin/"
-
-version: "V.2"

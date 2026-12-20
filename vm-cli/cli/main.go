@@ -9,11 +9,15 @@ import (
 	"github.com/urfave/cli/v2"
 )
 
+// Version est injectée au build par la CI (-ldflags "-X vm-cli/cli.Version=...")
+// à partir de tool.conf. "dev" pour un build local.
+var Version = "dev"
+
 func Init() {
 
     app := &cli.App{
         Name: "VM-cli",
-        Version: "1.0.0",
+        Version: Version,
         Usage: "Application to merge the 'qm', 'pct' and 'vz' commands from proxmox",
         HelpName: "vm",
         Compiled: time.Now(),
