@@ -4,7 +4,7 @@
 # Pour publier une nouvelle version : changer `version` puis merger dans main.
 
 name: vm-cli
-version: 1.0.0
+version: 2.0.0
 # Remplacé au build par amd64 puis arm64 (mettre `all` pour un script).
 arch: ${GOARCH}
 platform: linux
@@ -15,9 +15,10 @@ homepage: https://github.com/Xenxia/ProxmoxTool
 license: MIT
 description: |
   CLI qui regroupe les commandes qm, pct et vzdump de Proxmox VE
-  vm liste, démarre, arrête et redémarre les VM et conteneurs du nœud.
+  vm liste, démarre, arrête, redémarre, clone, sauvegarde et supprime
+  les VM et conteneurs de tout le cluster.
 
-# vm appelle pvesh, fourni par pve-manager.
+# vm appelle pvesh, fourni par pve-manager (ou l'API REST si PVE_HOST est défini).
 depends:
   - pve-manager
 

@@ -1,10 +1,12 @@
+// vm is a single CLI for Proxmox VMs (qm) and containers (pct).
 package main
 
 import (
-	"vm-cli/cli"
+	"os"
+
+	"vm-cli/internal/cli"
 )
 
-
 func main() {
-    cli.Init()
+	os.Exit(cli.Run(os.Args))
 }
