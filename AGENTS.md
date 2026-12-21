@@ -11,7 +11,7 @@ Outils actuels :
 | Dossier | Commande | Rôle | Spec |
 |---|---|---|---|
 | `vm-cli/` | `vm` | Lister, démarrer, arrêter, redémarrer VM et conteneurs | `docs/tools/vm-cli.md` |
-| `setup-update.sh` | — | Installer / mettre à jour les outils | `docs/SPECS.md` §5 |
+| `pvetools` | — | Installer / mettre à jour les outils | `docs/SPECS.md` §5 |
 
 Lire **`docs/SPECS.md`** avant tout changement d'architecture, de distribution ou de conventions.
 
@@ -29,8 +29,8 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/vm .
 Script d'installation :
 
 ```bash
-shellcheck setup-update.sh
-bash -n setup-update.sh
+shellcheck pvetools/pvetools.sh
+bash -n pvetools/pvetools.sh
 ```
 
 Les outils ciblent Linux : sous Windows ou macOS, toujours préfixer `go build` / `go vet` par `GOOS=linux`.
@@ -54,7 +54,7 @@ Les outils ciblent Linux : sous Windows ou macOS, toujours préfixer `go build` 
 - Pas de `log.Fatal`, `os.Exit` ou `panic` hors de `main`.
 - Pas d'état global mutable partagé entre goroutines ; lancer les tests avec `-race`.
 - Ne pas committer de binaire, d'artefact de build ni de secret (tokens API Proxmox, mots de passe).
-- Ne pas coder en dur la liste des outils dans `setup-update.sh` : elle est découverte dynamiquement.
+- Ne pas coder en dur la liste des outils dans `pvetools` : elle est découverte dynamiquement.
 - Ne pas coder la version en dur dans le code Go : elle est injectée au build par `-ldflags`.
 - Ne pas réintroduire Python (`setup-update.py`, `build.py` sont obsolètes et voués à disparaître).
 
@@ -62,7 +62,7 @@ Les outils ciblent Linux : sous Windows ou macOS, toujours préfixer `go build` 
 
 1. Créer `<outil>/` avec son `go.mod` (`module github.com/Xenxia/ProxmoxTools/<outil>`), et l'ajouter à `go.work`.
 2. Respecter le contrat d'outil de `docs/SPECS.md` §4 (version, codes de sortie, `--help`, testabilité).
-3. Ajouter le manifeste de l'outil (format défini dans `docs/SPECS.md` §4, point 3) pour que `setup-update.sh` le découvre.
+3. Ajouter le manifeste de l'outil (format défini dans `docs/SPECS.md` §4, point 3) pour que `pvetools` le découvre.
 4. Écrire `docs/tools/<outil>.md` et ajouter une ligne dans le tableau ci-dessus et dans le `README.md`.
 5. Vérifier que la CI construit et teste le nouveau module.
 

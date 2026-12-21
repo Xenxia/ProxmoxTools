@@ -1,0 +1,33 @@
+# Paquet Debian de pvetools, construit par scripts/build-packages.sh (nfpm).
+# build.sh copie pvetools.sh dans build/ en y écrivant cette version.
+
+name: pvetools
+version: 2.1.0
+arch: all
+platform: linux
+section: admin
+priority: optional
+maintainer: Xenxia <xenxia.dev+github@proton.me>
+homepage: https://github.com/Xenxia/ProxmoxTools
+license: MIT
+description: |
+  Installe et met à jour les outils ProxmoxTool
+  Menu et commandes autour d'apt pour le dépôt APT de ProxmoxTool.
+
+depends:
+  - apt
+  - curl | wget
+
+# Remplace l'ancien paquet setup-update : apt le désinstalle à l'installation.
+conflicts:
+  - setup-update
+replaces:
+  - setup-update
+provides:
+  - setup-update
+
+contents:
+  - src: build/pvetools
+    dst: /usr/bin/pvetools
+    file_info:
+      mode: 0755

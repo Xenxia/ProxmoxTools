@@ -22,7 +22,7 @@
 #   dists/stable/{Release,InRelease,Release.gpg}
 #   dists/stable/main/binary-<arch>/Packages{,.gz}
 #   KEY.gpg, KEY.asc         clé publique du dépôt (si signé)
-#   setup-update.sh          script d'amorçage
+#   pvetools.sh          script d'amorçage
 
 set -euo pipefail
 
@@ -47,11 +47,11 @@ mkdir -p "$OUT/pool/$COMPONENT"
 
 # Valeur d'une clé de premier niveau d'un YAML simple (`cle: valeur`).
 yaml_get() {
-	sed -n "s/^$2:[[:space:]]*//p" "$1" | head -n1 | sed 's/[[:space:]]*#.*$//; s/^["'\'']\(.*\)["'\'']$/\1/'
+	tr -d '\r' <"$1" | sed -n "s/^$2:[[:space:]]*//p" | head -n1 | sed 's/[[:space:]]*#.*$//; s/^["'\'']\(.*\)["'\'']$/\1/'
 }
 conf_get() {
 	[[ -f "$1" ]] || return 0
-	sed -n "s/^$2=//p" "$1" | tail -n1 | sed 's/^"\(.*\)"$/\1/'
+	tr -d '\r' <"$1" | sed -n "s/^$2=//p" | tail -n1 | sed 's/^"\(.*\)"$/\1/'
 }
 
 # build_tool <dossier> <version> <goarch|vide>
@@ -143,7 +143,7 @@ else
 	echo ">> APT_GPG_KEY_ID absent : dépôt NON signé"
 fi
 
-install -m 644 "$ROOT/setup-update/setup-update.sh" setup-update.sh
+install -m 644 "$ROOT/pvetools/pvetools.sh" pvetools.sh
 
 echo
 echo "== paquets"

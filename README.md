@@ -26,16 +26,16 @@ Every tool is a Debian package published in a signed APT repository
 (GitHub Pages: https://xenxia.github.io/ProxmoxTools). On the Proxmox host, as root:
 
 ```bash
-bash <(curl -fsSL https://xenxia.github.io/ProxmoxTools/setup-update.sh) setup
-setup-update            # interactive menu
-setup-update list       # status of every tool in the repository
-setup-update install vm-cli
-setup-update update     # update every installed tool
+bash <(curl -fsSL https://xenxia.github.io/ProxmoxTools/pvetools.sh) setup
+pvetools            # interactive menu
+pvetools list       # status of every tool in the repository
+pvetools install vm-cli
+pvetools update     # update every installed tool
 ```
 
 `setup` adds the repository key (`/etc/apt/keyrings/proxmoxtool.gpg`) and the
 source (`/etc/apt/sources.list.d/proxmoxtool.sources`), then installs the
-`setup-update` package itself. After that plain `apt` works too
+`pvetools` package itself. After that plain `apt` works too
 (`apt install vm-cli`, `apt upgrade`).
 
 ## [Wiki](https://github.com/Xenxia/ProxmoxTools/wiki)

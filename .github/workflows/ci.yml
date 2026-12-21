@@ -110,10 +110,10 @@ jobs:
           sleep 1
           # sudo ne transmet pas l'environnement (sudo -E est ignoré par
           # sudo-rs) : PT_APT_URL est passé explicitement via env.
-          sudo env PT_APT_URL=http://127.0.0.1:8765 NO_COLOR=1 bash setup-update.sh setup
-          setup-update --version
-          sudo env NO_COLOR=1 setup-update list | tee list.txt
-          grep -q 'setup-update - v' list.txt
+          sudo env PT_APT_URL=http://127.0.0.1:8765 NO_COLOR=1 bash pvetools.sh setup
+          pvetools --version
+          sudo env NO_COLOR=1 pvetools list | tee list.txt
+          grep -q 'pvetools - v' list.txt
       - uses: actions/upload-pages-artifact@v5
         if: steps.key.outputs.signed == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

@@ -21,7 +21,7 @@ var Version = "dev"
 
 // NewApp builds the vm application.
 func NewApp() *cli.App {
-	// setup-update reads the last word of `vm --version`: print the bare version.
+	// pvetools reads the last word of `vm --version`: print the bare version.
 	cli.VersionPrinter = func(ctx *cli.Context) { fmt.Fprintln(ctx.App.Writer, ctx.App.Version) }
 	return &cli.App{
 		Name:                 "vm",

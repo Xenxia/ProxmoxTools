@@ -7,7 +7,7 @@ Le `README.md` reste réservé à l'utilisateur final (installation, utilisation
 
 Chaque outil est livré en paquet Debian (`.deb`) dans un dépôt APT signé,
 publié sur GitHub Pages (https://xenxia.github.io/ProxmoxTools) par la CI à
-chaque push sur `main`. `setup-update` ajoute ce dépôt et sa clé sur le nœud
+chaque push sur `main`. `pvetools` ajoute ce dépôt et sa clé sur le nœud
 Proxmox, puis passe par `apt` pour installer et mettre à jour les outils.
 
 ## Ajouter un outil
@@ -23,9 +23,9 @@ Proxmox, puis passe par `apt` pour installer et mettre à jour les outils.
      compiler), `BIN` (nom du fichier dans `build/`) et `VERSION_VAR` (variable
      Go qui reçoit la version du paquet via `-ldflags -X`) ;
    - autre chose : un `build.sh` qui écrit dans `$BUILD_DIR` (`VERSION` et
-     `GOARCH` sont fournis), comme `setup-update/build.sh`.
+     `GOARCH` sont fournis), comme `pvetools/build.sh`.
 4. Merger dans `main` : la CI construit le `.deb`, publie le dépôt et
-   `setup-update` propose l'outil. Rien à modifier dans `setup-update.sh`.
+   `pvetools` propose l'outil. Rien à modifier dans `pvetools.sh`.
 
 Pour publier une nouvelle version : changer `version` dans `nfpm.yaml`.
 
@@ -45,7 +45,7 @@ inspecter les paquets, pas pour `apt`).
 - `shell` : ShellCheck sur `scripts/` et les scripts des outils.
 - `go` : `go vet` et `go test` pour chaque outil Go (détecté via `nfpm.yaml` + `go.mod`), gofmt en avertissement.
 - `package` : construction des `.deb` et du dépôt APT, puis test avec un vrai
-  `apt` sur le runner (`setup-update setup`, `list`).
+  `apt` sur le runner (`pvetools setup`, `list`).
 - `deploy` : publication sur GitHub Pages, sur `main` uniquement et seulement
   si le dépôt est signé avec la vraie clé.
 

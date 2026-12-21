@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# setup-update : installe et met à jour les outils ProxmoxTool via apt.
+# pvetools : installe et met à jour les outils ProxmoxTool via apt.
 #
 # Les outils sont des paquets .deb publiés par la CI dans un dépôt APT signé
 # (GitHub Pages). Ce script ajoute le dépôt et sa clé, puis s'appuie sur apt :
 # la liste des outils vient du dépôt, rien n'est écrit en dur ici.
 #
 # Première installation (en root sur l'hôte Proxmox) :
-#   bash <(curl -fsSL https://xenxia.github.io/ProxmoxTools/setup-update.sh) setup
+#   bash <(curl -fsSL https://xenxia.github.io/ProxmoxTools/pvetools.sh) setup
 #
 # Usage :
-#   setup-update                     menu interactif
-#   setup-update setup               ajoute le dépôt APT et installe setup-update
-#   setup-update list                état de chaque outil du dépôt
-#   setup-update install <outil>...  installe (apt-get install)
-#   setup-update update [<outil>...] met à jour (tous les outils installés sans argument)
-#   setup-update uninstall <outil>...
-#   setup-update remove-repo         retire le dépôt et sa clé
-#   setup-update --version | --help
+#   pvetools                     menu interactif
+#   pvetools setup               ajoute le dépôt APT et installe pvetools
+#   pvetools list                état de chaque outil du dépôt
+#   pvetools install <outil>...  installe (apt-get install)
+#   pvetools update [<outil>...] met à jour (tous les outils installés sans argument)
+#   pvetools uninstall <outil>...
+#   pvetools remove-repo         retire le dépôt et sa clé
+#   pvetools --version | --help
 #
 # Variables d'environnement :
 #   PT_APT_URL  URL du dépôt (défaut : https://xenxia.github.io/ProxmoxTools)
@@ -24,7 +24,7 @@
 
 set -uo pipefail
 
-SETUP_UPDATE_VERSION="dev"
+PVETOOLS_VERSION="dev"
 
 PT_APT_URL="${PT_APT_URL:-https://xenxia.github.io/ProxmoxTools}"
 PT_APT_URL="${PT_APT_URL%/}"
@@ -62,7 +62,7 @@ require_root() {
 repo_configured() { [[ -f "$PT_SOURCES" && -f "$PT_KEYRING" ]]; }
 
 require_repo() {
-	repo_configured || die "dépôt ProxmoxTool absent : lancer « setup-update setup »"
+	repo_configured || die "dépôt ProxmoxTool absent : lancer « pvetools setup »"
 }
 
 fetch() {
@@ -102,7 +102,7 @@ cmd_setup() {
 
 	info "source APT : $PT_SOURCES"
 	cat >"$PT_SOURCES" <<EOF
-# Ajouté par setup-update (https://github.com/Xenxia/ProxmoxTools)
+# Ajouté par pvetools (https://github.com/Xenxia/ProxmoxTools)
 Types: deb
 URIs: $PT_APT_URL
 Suites: $PT_SUITE
@@ -111,21 +111,21 @@ Signed-By: $PT_KEYRING
 EOF
 	apt_refresh
 
-	# setup-update devient lui-même un paquet, mis à jour comme les autres.
-	DEBIAN_FRONTEND=noninteractive apt-get install -y -q setup-update ||
-		die "installation du paquet setup-update impossible"
+	# pvetools devient lui-même un paquet, mis à jour comme les autres.
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -q pvetools ||
+		die "installation du paquet pvetools impossible"
 
 	local legacy
 	for legacy in /usr/local/bin/vm /usr/local/bin/setup-update; do
 		[[ -e "$legacy" ]] && echo "${YELLOW}attention:${RESET} $legacy (ancienne installation) masque la version du paquet ; à supprimer"
 	done
-	echo "${GREEN}✔${RESET} dépôt ProxmoxTool configuré"
+	echo "${GREEN}✓${RESET} dépôt ProxmoxTool configuré"
 }
 
 cmd_remove_repo() {
 	require_root
 	rm -f "$PT_SOURCES" "$PT_KEYRING"
-	echo "${GREEN}✔${RESET} dépôt retiré (les paquets installés sont conservés)"
+	echo "${GREEN}✓${RESET} dépôt retiré (les paquets installés sont conservés)"
 }
 
 ###############################################################################
@@ -177,7 +177,7 @@ load_packages() {
 		fi
 	done < <(printf '%s\n' "${!best[@]}" | sort)
 
-	[[ ${#P_NAME[@]} -gt 0 ]] || die "aucun paquet trouvé dans le dépôt (lancer « setup-update setup » ?)"
+	[[ ${#P_NAME[@]} -gt 0 ]] || die "aucun paquet trouvé dans le dépôt (lancer « pvetools setup » ?)"
 }
 
 find_pkg() {
@@ -193,6 +193,51 @@ find_pkg() {
 
 apt_do() {
 	DEBIAN_FRONTEND=noninteractive apt-get "$@" </dev/null
+}
+
+# Paquets noyau / firmware que pvetools ne doit jamais installer ni changer.
+is_kernel_pkg() {
+	case "$1" in
+	proxmox-kernel-* | proxmox-default-kernel | pve-kernel-* | pve-firmware | linux-image-*) return 0 ;;
+	esac
+	return 1
+}
+
+# apt_safe <install|remove> [options] <paquets>...
+# Simule d'abord l'opération avec apt. Refuse si elle toucherait un noyau, et
+# demande confirmation si elle concerne d'autres paquets que ceux du dépôt
+# ProxmoxTool. Lance ensuite la vraie commande sans les Recommends.
+apt_safe() {
+	local plan action pkg rest foreign=() kernels=() answer
+	plan="$(LC_ALL=C apt-get -s -q --no-install-recommends "$@" 2>&1)" || {
+		echo "$plan" >&2
+		die "apt-get refuse l'opération"
+	}
+	while read -r action pkg rest; do
+		if is_kernel_pkg "$pkg"; then
+			kernels+=("$pkg")
+			continue
+		fi
+		find_pkg "$pkg" >/dev/null && continue
+		# Ancien nom de pvetools, remplacé automatiquement.
+		[[ "$pkg" == setup-update ]] && continue
+		foreign+=("$action $pkg $rest")
+	done < <(grep -E '^(Inst|Remv|Purg) ' <<<"$plan")
+
+	if [[ ${#kernels[@]} -gt 0 ]]; then
+		echo "${RED}Opération annulée :${RESET} apt voudrait installer ou modifier un noyau :" >&2
+		printf '  %s\n' "${kernels[@]}" >&2
+		echo "Les noyaux ne sont jamais touchés par pvetools. Utiliser apt directement si c'est voulu." >&2
+		return 1
+	fi
+	if [[ ${#foreign[@]} -gt 0 ]]; then
+		echo "${YELLOW}attention:${RESET} apt modifierait aussi ces paquets hors ProxmoxTool :"
+		printf '  %s\n' "${foreign[@]}"
+		[[ -t 0 ]] || die "opération annulée (pas de terminal pour confirmer)"
+		read -r -p "Continuer ? [o/N] " answer || answer=""
+		[[ "$answer" =~ ^[oOyY] ]] || die "opération annulée"
+	fi
+	apt_do -y --no-install-recommends "$@"
 }
 
 ###############################################################################
@@ -219,15 +264,15 @@ cmd_list() {
 check_names() {
 	local t
 	for t in "$@"; do
-		find_pkg "$t" >/dev/null || die "outil inconnu : $t (voir « setup-update list »)"
+		find_pkg "$t" >/dev/null || die "outil inconnu : $t (voir « pvetools list »)"
 	done
 }
 
 cmd_install() {
-	[[ $# -gt 0 ]] || die "usage : setup-update install <outil>..."
+	[[ $# -gt 0 ]] || die "usage : pvetools install <outil>..."
 	require_root
 	check_names "$@"
-	apt_do install -y "$@"
+	apt_safe install "$@"
 }
 
 cmd_update() {
@@ -242,17 +287,17 @@ cmd_update() {
 		done
 	fi
 	if [[ ${#pkgs[@]} -eq 0 ]]; then
-		echo "${GREEN}✔${RESET} tout est à jour"
+		echo "${GREEN}✓${RESET} tout est à jour"
 		return 0
 	fi
-	apt_do install -y --only-upgrade "${pkgs[@]}"
+	apt_safe install --only-upgrade "${pkgs[@]}"
 }
 
 cmd_uninstall() {
-	[[ $# -gt 0 ]] || die "usage : setup-update uninstall <outil>..."
+	[[ $# -gt 0 ]] || die "usage : pvetools uninstall <outil>..."
 	require_root
 	check_names "$@"
-	apt_do remove -y "$@"
+	apt_safe remove "$@"
 }
 
 pause() {
@@ -334,16 +379,16 @@ cmd_menu() {
 
 usage() {
 	cat <<'EOF'
-setup-update : installe et met à jour les outils ProxmoxTool via apt.
+pvetools : installe et met à jour les outils ProxmoxTool via apt.
 
-  setup-update                     menu interactif
-  setup-update setup               ajoute le dépôt APT et installe setup-update
-  setup-update list                état de chaque outil du dépôt
-  setup-update install <outil>...  installe
-  setup-update update [<outil>...] met à jour (tous les outils installés sans argument)
-  setup-update uninstall <outil>...
-  setup-update remove-repo         retire le dépôt et sa clé
-  setup-update --version | --help
+  pvetools                     menu interactif
+  pvetools setup               ajoute le dépôt APT et installe pvetools
+  pvetools list                état de chaque outil du dépôt
+  pvetools install <outil>...  installe
+  pvetools update [<outil>...] met à jour (tous les outils installés sans argument)
+  pvetools uninstall <outil>...
+  pvetools remove-repo         retire le dépôt et sa clé
+  pvetools --version | --help
 EOF
 }
 
@@ -352,7 +397,7 @@ main() {
 	[[ $# -gt 0 ]] && shift
 	case "$cmd" in
 	-h | --help | help) usage ;;
-	-v | --version | version) echo "$SETUP_UPDATE_VERSION" ;;
+	-v | --version | version) echo "$PVETOOLS_VERSION" ;;
 	menu) cmd_menu ;;
 	setup) cmd_setup ;;
 	remove-repo) cmd_remove_repo ;;
