@@ -6,7 +6,7 @@
 # la liste des outils vient du dépôt, rien n'est écrit en dur ici.
 #
 # Première installation (en root sur l'hôte Proxmox) :
-#   bash <(curl -fsSL https://xenxia.github.io/ProxmoxTool/setup-update.sh) setup
+#   bash <(curl -fsSL https://xenxia.github.io/ProxmoxTools/setup-update.sh) setup
 #
 # Usage :
 #   setup-update                     menu interactif
@@ -19,14 +19,14 @@
 #   setup-update --version | --help
 #
 # Variables d'environnement :
-#   PT_APT_URL  URL du dépôt (défaut : https://xenxia.github.io/ProxmoxTool)
+#   PT_APT_URL  URL du dépôt (défaut : https://xenxia.github.io/ProxmoxTools)
 #   NO_COLOR    désactive les couleurs
 
 set -uo pipefail
 
 SETUP_UPDATE_VERSION="dev"
 
-PT_APT_URL="${PT_APT_URL:-https://xenxia.github.io/ProxmoxTool}"
+PT_APT_URL="${PT_APT_URL:-https://xenxia.github.io/ProxmoxTools}"
 PT_APT_URL="${PT_APT_URL%/}"
 PT_SUITE="stable"
 PT_ORIGIN="ProxmoxTool"
@@ -102,7 +102,7 @@ cmd_setup() {
 
 	info "source APT : $PT_SOURCES"
 	cat >"$PT_SOURCES" <<EOF
-# Ajouté par setup-update (https://github.com/Xenxia/ProxmoxTool)
+# Ajouté par setup-update (https://github.com/Xenxia/ProxmoxTools)
 Types: deb
 URIs: $PT_APT_URL
 Suites: $PT_SUITE

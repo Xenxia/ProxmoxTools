@@ -6,7 +6,7 @@ Le `README.md` reste réservé à l'utilisateur final (installation, utilisation
 ## Distribution
 
 Chaque outil est livré en paquet Debian (`.deb`) dans un dépôt APT signé,
-publié sur GitHub Pages (https://xenxia.github.io/ProxmoxTool) par la CI à
+publié sur GitHub Pages (https://xenxia.github.io/ProxmoxTools) par la CI à
 chaque push sur `main`. `setup-update` ajoute ce dépôt et sa clé sur le nœud
 Proxmox, puis passe par `apt` pour installer et mettre à jour les outils.
 

@@ -8,7 +8,7 @@ platform: linux
 section: admin
 priority: optional
 maintainer: Xenxia <xenxia.dev+github@proton.me>
-homepage: https://github.com/Xenxia/ProxmoxTool
+homepage: https://github.com/Xenxia/ProxmoxTools
 license: MIT
 description: |
   Installe et met à jour les outils ProxmoxTool

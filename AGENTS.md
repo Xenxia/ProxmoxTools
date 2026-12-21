@@ -60,7 +60,7 @@ Les outils ciblent Linux : sous Windows ou macOS, toujours préfixer `go build` 
 
 ## Ajouter un nouvel outil
 
-1. Créer `<outil>/` avec son `go.mod` (`module github.com/Xenxia/ProxmoxTool/<outil>`), et l'ajouter à `go.work`.
+1. Créer `<outil>/` avec son `go.mod` (`module github.com/Xenxia/ProxmoxTools/<outil>`), et l'ajouter à `go.work`.
 2. Respecter le contrat d'outil de `docs/SPECS.md` §4 (version, codes de sortie, `--help`, testabilité).
 3. Ajouter le manifeste de l'outil (format défini dans `docs/SPECS.md` §4, point 3) pour que `setup-update.sh` le découvre.
 4. Écrire `docs/tools/<outil>.md` et ajouter une ligne dans le tableau ci-dessus et dans le `README.md`.

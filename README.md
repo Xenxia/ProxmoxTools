@@ -23,10 +23,10 @@
 ## Installation
 
 Every tool is a Debian package published in a signed APT repository
-(GitHub Pages: https://xenxia.github.io/ProxmoxTool). On the Proxmox host, as root:
+(GitHub Pages: https://xenxia.github.io/ProxmoxTools). On the Proxmox host, as root:
 
 ```bash
-bash <(curl -fsSL https://xenxia.github.io/ProxmoxTool/setup-update.sh) setup
+bash <(curl -fsSL https://xenxia.github.io/ProxmoxTools/setup-update.sh) setup
 setup-update            # interactive menu
 setup-update list       # status of every tool in the repository
 setup-update install vm-cli
@@ -38,7 +38,7 @@ source (`/etc/apt/sources.list.d/proxmoxtool.sources`), then installs the
 `setup-update` package itself. After that plain `apt` works too
 (`apt install vm-cli`, `apt upgrade`).
 
-## [Wiki](https://github.com/Xenxia/ProxmoxTool/wiki)
+## [Wiki](https://github.com/Xenxia/ProxmoxTools/wiki)
 
 ## TODO
 
