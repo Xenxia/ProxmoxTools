@@ -84,12 +84,19 @@ jobs:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
         run: |
           if [ -n "$APT_GPG_PRIVATE_KEY" ]; then
-            echo "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+            # gpg sort en code 2 sur un simple avertissement d'armure (secret
+            # collé avec des \r ou une ligne en trop) alors que la clé est
+            # importée : on vérifie la présence de la clé plutôt que le code.
+            printf '%s\n' "$APT_GPG_PRIVATE_KEY" | tr -d '\r' | gpg --batch --import || true
+            if ! grep -q '^sec' < <(gpg --list-secret-keys --with-colons); then
+              echo "::error::APT_GPG_PRIVATE_KEY ne contient pas de clé privée GPG valide"
+              exit 1
+            fi
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             # Sans le secret : on construit et teste quand même avec une clé
             # jetable, mais rien n'est publié sur GitHub Pages.
-            echo "::warning::secret APT_GPG_PRIVATE_KEY absent : dépôt testé avec une clé jetable, pas de publication (voir README > Repository setup)"
+            echo "::warning::secret APT_GPG_PRIVATE_KEY absent : dépôt testé avec une clé jetable, pas de publication (voir docs/DEVELOPMENT.md)"
             gpg --batch --passphrase '' --quick-gen-key "ProxmoxTool CI test <ci@example.invalid>" ed25519 sign never
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
