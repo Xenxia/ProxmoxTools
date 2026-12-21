@@ -46,7 +46,7 @@ func NewApp() *cli.App {
 		},
 		Commands: []*cli.Command{
 			cmdList,
-			cmdUsage,
+			cmdAlloc,
 			cmdConfig,
 			cmdStart,
 			cmdStop,

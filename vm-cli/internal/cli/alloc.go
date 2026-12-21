@@ -14,11 +14,10 @@ import (
 	"vm-cli/internal/ui"
 )
 
-var cmdUsage = &cli.Command{
-	Name:      "usage",
-	Aliases:   []string{"res"},
+var cmdAlloc = &cli.Command{
+	Name:      "alloc",
 	Usage:     "allocated vCPU, RAM and disk against what the nodes and storages have",
-	UsageText: "vm usage [--running] [--pool name] [--node pve1] [--json]",
+	UsageText: "vm alloc [--running] [--pool name] [--node pve1] [--json]",
 	Flags: []cli.Flag{
 		&cli.BoolFlag{Name: "running", Usage: "count only running guests"},
 		&cli.StringFlag{Name: "pool", Usage: "count only guests of this resource pool"},
@@ -30,7 +29,7 @@ var cmdUsage = &cli.Command{
 		if err != nil {
 			return err
 		}
-		r, err := collectUsage(ctx.Context, c, usageFilter{
+		r, err := collectAlloc(ctx.Context, c, allocFilter{
 			Running: ctx.Bool("running"),
 			Pool:    ctx.String("pool"),
 			Node:    ctx.String("node"),
@@ -43,12 +42,12 @@ var cmdUsage = &cli.Command{
 			enc.SetIndent("", "  ")
 			return enc.Encode(r)
 		}
-		printUsage(r)
+		printAlloc(r)
 		return nil
 	},
 }
 
-type usageFilter struct {
+type allocFilter struct {
 	Running bool
 	Pool    string
 	Node    string
@@ -60,8 +59,8 @@ type Amount struct {
 	Total     int64 `json:"total"`
 }
 
-// NodeUsage is the allocation on one node. Memory and disk are in bytes.
-type NodeUsage struct {
+// NodeAlloc is the allocation on one node. Memory and disk are in bytes.
+type NodeAlloc struct {
 	Node    string `json:"node"`
 	Status  string `json:"status"`
 	Guests  int    `json:"guests"`
@@ -71,8 +70,8 @@ type NodeUsage struct {
 	Disk    Amount `json:"disk"`
 }
 
-// StorageUsage is the allocation on one storage (a shared one counted once).
-type StorageUsage struct {
+// StorageAlloc is the allocation on one storage (a shared one counted once).
+type StorageAlloc struct {
 	Storage   string `json:"storage"`
 	Node      string `json:"node"` // empty when shared
 	Type      string `json:"type"`
@@ -81,16 +80,16 @@ type StorageUsage struct {
 	Total     int64  `json:"total"`
 }
 
-// UsageReport is what `vm usage` shows.
-type UsageReport struct {
-	Nodes    []NodeUsage    `json:"nodes"`
-	Total    NodeUsage      `json:"total"`
-	Storages []StorageUsage `json:"storages"`
+// AllocReport is what `vm alloc` shows.
+type AllocReport struct {
+	Nodes    []NodeAlloc    `json:"nodes"`
+	Total    NodeAlloc      `json:"total"`
+	Storages []StorageAlloc `json:"storages"`
 	Warnings []string       `json:"warnings,omitempty"`
 }
 
-func collectUsage(ctx context.Context, c *pve.Client, f usageFilter) (UsageReport, error) {
-	var rep UsageReport
+func collectAlloc(ctx context.Context, c *pve.Client, f allocFilter) (AllocReport, error) {
+	var rep AllocReport
 	nodes, err := c.Nodes(ctx)
 	if err != nil {
 		return rep, err
@@ -129,7 +128,7 @@ func collectUsage(ctx context.Context, c *pve.Client, f usageFilter) (UsageRepor
 
 	disks, warns := guestDisks(ctx, c, gs)
 	rep.Warnings = warns
-	return buildUsage(nodes, gs, storages, disks, f.Node), nil
+	return buildAlloc(nodes, gs, storages, disks, f.Node), nil
 }
 
 // guestDisks reads every configuration (8 at a time) and returns the disks
@@ -160,13 +159,13 @@ func guestDisks(ctx context.Context, c *pve.Client, gs []pve.Guest) (map[int][]p
 	return out, warns
 }
 
-// buildUsage does the sums. Templates count for disk only: they never run.
-func buildUsage(nodes []pve.Node, gs []pve.Guest, storages []pve.Storage, disks map[int][]pve.Disk, onlyNode string) UsageReport {
-	var rep UsageReport
+// buildAlloc does the sums. Templates count for disk only: they never run.
+func buildAlloc(nodes []pve.Node, gs []pve.Guest, storages []pve.Storage, disks map[int][]pve.Disk, onlyNode string) AllocReport {
+	var rep AllocReport
 
 	// Storages that can hold guest disks; a shared one is counted once.
 	type key struct{ storage, node string }
-	byKey := map[key]*StorageUsage{}
+	byKey := map[key]*StorageAlloc{}
 	var order []key
 	nodeStorages := map[string][]key{}
 	for _, s := range storages {
@@ -182,7 +181,7 @@ func buildUsage(nodes []pve.Node, gs []pve.Guest, storages []pve.Storage, disks 
 		}
 		nodeStorages[s.Node] = append(nodeStorages[s.Node], k)
 		if _, ok := byKey[k]; !ok {
-			byKey[k] = &StorageUsage{Storage: s.Storage, Node: k.node, Type: s.Type, Used: s.Disk, Total: s.MaxDisk}
+			byKey[k] = &StorageAlloc{Storage: s.Storage, Node: k.node, Type: s.Type, Used: s.Disk, Total: s.MaxDisk}
 			order = append(order, k)
 		}
 	}
@@ -192,7 +191,7 @@ func buildUsage(nodes []pve.Node, gs []pve.Guest, storages []pve.Storage, disks 
 		if onlyNode != "" && !strings.EqualFold(n.Node, onlyNode) {
 			continue
 		}
-		nu := NodeUsage{Node: n.Node, Status: n.Status, CPU: Amount{Total: int64(n.MaxCPU)}, Mem: Amount{Total: n.MaxMem}}
+		nu := NodeAlloc{Node: n.Node, Status: n.Status, CPU: Amount{Total: int64(n.MaxCPU)}, Mem: Amount{Total: n.MaxMem}}
 		for _, k := range nodeStorages[n.Node] {
 			nu.Disk.Total += byKey[k].Total
 		}
@@ -241,10 +240,10 @@ func buildUsage(nodes []pve.Node, gs []pve.Guest, storages []pve.Storage, disks 
 	return rep
 }
 
-func printUsage(r UsageReport) {
+func printAlloc(r AllocReport) {
 	fmt.Println()
 	t := ui.NewTable(os.Stdout, "Node", "Guests", "vCPU", "RAM", "Disk")
-	row := func(n NodeUsage) []string {
+	row := func(n NodeAlloc) []string {
 		name := n.Node
 		if n.Status != "" && n.Status != "online" {
 			name += ui.Paint(ui.Red, " ("+n.Status+")")

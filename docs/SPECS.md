@@ -141,20 +141,20 @@ La mise en place des workflows GitHub Actions est traitée par un chantier dédi
 | P0 | Specs, `AGENTS.md`, skills | ce document |
 | P0 | `setup-update.sh` réécrit en bash avec découverte dynamique | setup-update |
 | P0 | CI GitHub Actions (build, test, lint, release) | setup-update / CI |
-| P1 | Refactorisation de vm-cli et commandes manquantes (`delete`, `clone`, `backup`) | vm-cli |
+| P1 | ✅ Refactorisation de vm-cli et commandes manquantes (`destroy`/`delete`, `clone`, `backup`, `console`) | vm-cli |
 | P1 | Suppression de `setup-update.py`, `build.py`, `build.json`, `__download/` | setup-update |
-| P2 | Support des clusters multi-nœuds (`/cluster/resources`) | vm-cli |
-| P2 | Sortie JSON (`--output json`) pour toutes les commandes de lecture | vm-cli |
-| P3 | Mode distant via l'API HTTP Proxmox (token API) | à définir |
+| P2 | ✅ Support des clusters multi-nœuds (`/cluster/resources`) | vm-cli |
+| P2 | ✅ Sortie JSON (`--json`) pour `list`, `config` et `alloc` | vm-cli |
+| P3 | ✅ Mode distant via l'API HTTP Proxmox (token API, `PVE_HOST`) | vm-cli |
 
 ## 9. Problèmes connus (état au 20/12/2026)
 
-Relevés pendant la rédaction ; à traiter par le chantier vm-cli.
+Relevés pendant la rédaction. Les points vm-cli sont corrigés dans vm-cli 2.0.0 (refonte autour de `internal/pve`).
 
-- `vm.Get_Machines` lance deux goroutines qui font `append` sur la même slice sans verrou : **data race**.
-- Le tri de `vm list` compare des chaînes : `uptime` et `id` sont triés de façon lexicographique (`1000` < `200`).
-- `vm config` fait des assertions de type sans vérification (`config["net0"].(string)`) : panique si un champ est absent.
-- Le nœud est déduit de `os.Hostname()` : faux si le nom d'hôte ne correspond pas au nom du nœud, et ignore les autres nœuds d'un cluster.
-- La version `1.0.0` est codée en dur dans `cli/main.go`.
-- `go 1.19` dans `go.mod` : version de Go qui n'est plus supportée.
+- ~~`vm.Get_Machines` lance deux goroutines qui font `append` sur la même slice sans verrou : **data race**.~~ Corrigé.
+- ~~Le tri de `vm list` compare des chaînes : `uptime` et `id` sont triés de façon lexicographique (`1000` < `200`).~~ Corrigé.
+- ~~`vm config` fait des assertions de type sans vérification (`config["net0"].(string)`) : panique si un champ est absent.~~ Corrigé.
+- ~~Le nœud est déduit de `os.Hostname()` : faux si le nom d'hôte ne correspond pas au nom du nœud, et ignore les autres nœuds d'un cluster.~~ Corrigé.
+- ~~La version `1.0.0` est codée en dur dans `cli/main.go`.~~ Corrigé.
+- ~~`go 1.19` dans `go.mod` : version de Go qui n'est plus supportée.~~ Corrigé.
 - Le modèle de rapport de bug mentionne encore « Python Version ».

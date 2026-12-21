@@ -205,9 +205,9 @@ func TestReorder(t *testing.T) {
 	}
 }
 
-func TestUsage(t *testing.T) {
+func TestAlloc(t *testing.T) {
 	f, srv := newFake(t)
-	out, code := run(t, f, srv, "usage")
+	out, code := run(t, f, srv, "alloc")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
@@ -215,18 +215,18 @@ func TestUsage(t *testing.T) {
 	// Every guest gets the fake config: one 32G disk on local-lvm, so 3 x 32 GiB.
 	for _, want := range []string{"3 / 8", "2.5 GiB / 16.0 GiB", "96.0 GiB / 200 GiB", "local-lvm", "lvmthin"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("usage output misses %q:\n%s", want, out)
+			t.Errorf("alloc output misses %q:\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "iso,backup") || strings.Contains(out, "\n  local ") {
 		t.Errorf("a storage without guest disks is listed:\n%s", out)
 	}
 
-	out, code = run(t, f, srv, "usage", "--running", "--json")
+	out, code = run(t, f, srv, "alloc", "--running", "--json")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
-	var rep UsageReport
+	var rep AllocReport
 	if err := json.Unmarshal([]byte(out), &rep); err != nil {
 		t.Fatal(err)
 	}
@@ -234,13 +234,13 @@ func TestUsage(t *testing.T) {
 		t.Errorf("running only: %+v", rep.Total)
 	}
 
-	out, _ = run(t, f, srv, "usage", "--pool", "prod", "--json")
+	out, _ = run(t, f, srv, "alloc", "--pool", "prod", "--json")
 	_ = json.Unmarshal([]byte(out), &rep)
 	if rep.Total.Guests != 2 {
 		t.Errorf("pool prod: %+v", rep.Total)
 	}
 
-	if _, code := run(t, f, srv, "usage", "--node", "nope"); code != 2 {
+	if _, code := run(t, f, srv, "alloc", "--node", "nope"); code != 2 {
 		t.Errorf("unknown node should exit 2, got %d", code)
 	}
 }

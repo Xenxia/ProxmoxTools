@@ -7,7 +7,7 @@
 | Command | What it does |
 | --- | --- |
 | `vm list [--sort uptime -r] [--status running] [--type ct] [--node pve1] [--json]` | List guests of the cluster |
-| `vm usage [--running] [--pool p] [--node n] [--json]` (alias `res`) | Allocated vCPU, RAM and disk per node against its capacity, and per storage |
+| `vm alloc [--running] [--pool p] [--node n] [--json]` | Allocated vCPU, RAM and disk per node against its capacity, and per storage |
 | `vm config <vmid> [--current] [--snapshot s] [--json]` | Configuration grouped by section |
 | `vm start <vmid>...` | Start |
 | `vm stop <vmid>... [--force] [--kill] [--timeout 3m]` | Clean shutdown; `--force` kills after the timeout, `--kill` stops at once |

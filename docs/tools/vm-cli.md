@@ -1,6 +1,6 @@
 # vm-cli — spécification fonctionnelle
 
-> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v1.0.0 (partielle)
+> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v2.1.0
 
 ## Objectif
 
@@ -8,80 +8,98 @@ Regrouper derrière une seule commande `vm` les opérations courantes sur les VM
 
 ## Concepts
 
-- **Machine** : une VM QEMU (`QM`) ou un conteneur LXC (`LXC`), identifiée par son `vmid` (unique dans le cluster).
-- **Sélecteur** : argument qui désigne une ou plusieurs machines :
-  - `100` : une machine ;
-  - `100.101.105` : plusieurs machines (séparateur `.`) ;
-  - `all` : toutes les machines du nœud.
-  Évolution souhaitée : accepter aussi `100,101` et des plages `100-110`, en gardant `.` pour la compatibilité.
-- **Nœud** : aujourd'hui, le nœud local déduit du nom d'hôte. Cible : nom du nœud lu depuis Proxmox, option `--node` pour en viser un autre du cluster.
+- **Invité** : une VM QEMU (`VM`) ou un conteneur LXC (`CT`), identifié par son `vmid` (unique dans le cluster).
+- **Sélecteur** : arguments qui désignent un ou plusieurs invités, combinables :
+  - `100` : un invité ;
+  - `100.101` ou `100,101` ou `100 101` : plusieurs invités (`.` gardé pour la compatibilité) ;
+  - `100-110` : une plage (seuls les VMID existants) ;
+  - un nom d'invité (erreur s'il est ambigu) ;
+  - `all` : tous les invités du cluster.
+- **Nœud** : lu depuis Proxmox pour chaque invité (`/cluster/resources`). Tous les nœuds d'un cluster sont vus.
+- **Transport** :
+  - par défaut `pvesh`, sur un nœud, en root ;
+  - l'API REST avec un token dès que `PVE_HOST` est défini (`PVE_TOKEN_ID`, `PVE_TOKEN_SECRET`, `PVE_INSECURE`), depuis n'importe quelle machine.
+- **Tâche** : chaque action lance une tâche Proxmox (UPID) dont `vm` attend la fin. L'erreur affichée est celle de Proxmox, avec les dernières lignes du journal de la tâche.
 
-Toutes les interactions avec Proxmox passent par `pvesh` (API locale, sortie JSON).
+Les options peuvent être placées avant ou après les VMID (`vm destroy 101 --yes`).
 
 ## Commandes
 
-| Commande | Statut | Description |
-|---|---|---|
-| `vm list` | ✅ implémentée | Tableau des machines : VMID, statut, type, nom, uptime |
-| `vm config <vmid>` | ⚠️ brouillon | Affiche la configuration (sortie brute `%#v`, à formater) |
-| `vm start <sélecteur>` | ✅ implémentée | Démarre les machines arrêtées, une ligne de progression par machine |
-| `vm stop <sélecteur> [-f]` | ✅ implémentée | Arrêt propre (`shutdown`), `--force` force l'arrêt après le délai |
-| `vm reboot <sélecteur>` | ✅ implémentée | Redémarre les machines en marche |
-| `vm delete <vmid>` | ❌ à faire | Supprime une machine |
-| `vm clone <vmid> <newid>` | ❌ à faire | Clone une machine |
-| `vm backup <sélecteur>` | ❌ à faire | Lance une sauvegarde `vzdump` |
+| Commande | Description |
+|---|---|
+| `vm list` (alias `ls`) | Tableau des invités : VMID, statut, type, nom, nœud (si cluster), uptime, CPU, mémoire |
+| `vm alloc` | vCPU, RAM et disque alloués, comparés à la capacité des nœuds et des stockages |
+| `vm config <vmid>` | Configuration groupée par section |
+| `vm start <sélecteur>` | Démarre les invités arrêtés |
+| `vm stop <sélecteur>` | Arrêt propre (`shutdown`) ; `--force` tue après le délai, `--kill` arrête tout de suite |
+| `vm reboot <sélecteur>` | Redémarre les invités en marche |
+| `vm clone <vmid> [newid]` | Clone un invité |
+| `vm backup <sélecteur>` | Sauvegarde `vzdump` |
+| `vm destroy <sélecteur>` (alias `delete`, `rm`) | Supprime des invités arrêtés |
+| `vm console <vmid>` | Console d'un conteneur ou terminal série d'une VM |
+
+Code de sortie : `0` si tout a réussi, `1` si au moins une action a échoué, `2` pour une erreur d'usage (VMID inconnu, option invalide).
 
 ### `vm list`
 
-Options : `--sort, -s <id|status|type|name|uptime>` (défaut `id`), `--reverse, -r`.
+Options : `--sort, -s <id|status|type|name|node|uptime|cpu|mem>` (défaut `id`), `--reverse, -r`, `--status <état>`, `--type <vm|ct>`, `--node, -n <nœud>`, `--json`.
 
-Attendu :
+- Tri typé (numérique pour `id`, `uptime`, `cpu`, `mem`), égalités départagées par VMID.
+- Statut en couleur (vert `running`, rouge `stopped`, cyan `template`), verrou affiché à côté. Couleurs désactivées si `NO_COLOR` est défini, avec `--no-color`, ou si la sortie n'est pas un terminal.
 
-- Tri numérique pour `id` et `uptime` (aujourd'hui tri de chaînes).
-- Statut en couleur (vert `running`, rouge `stopped`), désactivée si `NO_COLOR` est défini ou si la sortie n'est pas un terminal.
-- Cible : `--output json` pour une sortie exploitable par script.
+### `vm alloc`
+
+Options : `--running` (seulement les invités en marche), `--pool <pool>` (un pool de ressources), `--node, -n <nœud>`, `--json`.
+
+- Par nœud : nombre d'invités, vCPU alloués / threads du nœud, RAM allouée / RAM du nœud, disque alloué / taille des stockages du nœud qui acceptent des disques d'invités (`images` ou `rootdir`). Une ligne Total quand il y a plusieurs nœuds.
+- Par stockage : alloué, utilisé, total. Un stockage partagé est compté une seule fois.
+- Le disque alloué vient de la config de chaque invité (`size=` des disques). Les CD-ROM, les bind mounts et les volumes `unused` sont exclus.
+- Les templates comptent pour le disque, pas pour les vCPU ni la RAM.
+- Pourcentage en jaune au-delà de 80 %, en rouge au-delà de 100 % (sur-allocation).
 
 ### `vm config <vmid>`
 
-Attendu : affichage lisible (clé / valeur) des champs principaux (nom, cœurs, mémoire, réseau, OS, disques), avec gestion des champs absents. Option `--current` pour la config courante sans les modifications en attente (`pvesh get .../config --current`). Cible : `--output json`.
+Options : `--current` (valeurs en cours, sans les modifications en attente), `--snapshot <nom>`, `--json` (configuration brute).
+
+Sections : Général, CPU / Mémoire, Boot, Disques, Réseau, Périphériques, Autre. Mémoire affichée en MiB et GiB ; `digest`, `meta`, `vmgenid` et `smbios1` masqués.
 
 ### `vm start | stop | reboot <sélecteur>`
 
-Comportement commun :
+1. Le sélecteur est résolu en liste d'invités ; un VMID ou un nom inconnu est une erreur d'usage.
+2. Les invités déjà dans l'état visé sont ignorés avec un message (templates compris pour `start`).
+3. Les actions tournent en parallèle (`--parallel, -p <n>`, 0 = toutes), une ligne de progression par invité.
+4. Chaque ligne attend la fin de la tâche Proxmox.
 
-1. Résoudre le sélecteur en liste de machines ; erreur claire si un `vmid` n'existe pas.
-2. Ignorer (avec message) les machines déjà dans l'état visé.
-3. Lancer les actions en parallèle, avec une ligne de progression par machine (spinner puis ✓ / ✗).
-4. Attendre la fin de la **tâche Proxmox** (UPID renvoyé par `pvesh create`) plutôt que de sonder le statut un nombre fixe de fois.
-5. Code de sortie non nul si au moins une machine a échoué.
+Options : `stop --force, -f` (`forceStop=1`), `stop --kill, -k` (`status/stop`), `stop|reboot --timeout <durée>` (défaut `3m`).
 
-Délais actuels : start QEMU `timeout 10`, shutdown QEMU `30 s` / LXC `10 s`, reboot QEMU `30 s` / LXC `10 s`. Cible : option `--timeout`.
+### `vm clone <vmid> [newid]`
 
-`stop` : `--force, -f` passe `forcestop=1`.
+- Sans `newid`, prend le prochain VMID libre (`/cluster/nextid`) ; un `newid` déjà utilisé est refusé.
+- Options : `--name` (devient `hostname` pour un CT), `--description`, `--full`, `--storage`, `--target <nœud>`, `--pool`, `--snapshot`, `--format <raw|qcow2|vmdk>` (VM seulement), `--bwlimit`, `--timeout` (défaut `1h`).
 
-### `vm delete <vmid>` (à faire)
+### `vm backup <sélecteur>`
 
-- Demande une confirmation interactive (taper le `vmid`), sauf `--yes`.
-- Refuse une machine en marche sauf `--force` (arrêt puis suppression).
-- Option `--purge` : retire aussi la machine des jobs de sauvegarde et de réplication.
-- API : `pvesh delete /nodes/<node>/<qemu|lxc>/<vmid>`.
+- Options : `--storage, -s`, `--mode, -m <snapshot|suspend|stop>`, `--compress, -c <0|gzip|lzo|zstd>`, `--notes <modèle>`, `--protected`, `--bwlimit`, `--dumpdir`, `--parallel, -p` (défaut 1), `--yes, -y`, `--timeout` (défaut `6h`).
+- Une option non fournie garde la valeur du nœud (`/etc/vzdump.conf`).
+- En mode `stop`, demande confirmation si des invités sont en marche, sauf `--yes`.
+- Avec plusieurs invités, les templates sont ignorés.
 
-### `vm clone <vmid> <newid>` (à faire)
+### `vm destroy <sélecteur>`
 
-- `newid` facultatif : prend `pvesh get /cluster/nextid` par défaut.
-- Options : `--name`, `--full` (clone complet plutôt que lié, QEMU), `--storage`, `--target <node>`.
-- API : `pvesh create /nodes/<node>/<qemu|lxc>/<vmid>/clone --newid <newid> ...`.
+- Refuse `all` et les invités en marche.
+- Demande de retaper chaque VMID, sauf `--yes` ; sans terminal, `--yes` est obligatoire.
+- Options : `--purge` (retire aussi des jobs de sauvegarde, réplication, HA), `--unreferenced-disks`, `--timeout` (défaut `10m`).
+- Les suppressions se font une par une.
 
-### `vm backup <sélecteur>` (à faire)
+### `vm console <vmid>`
 
-- Options : `--storage`, `--mode <snapshot|suspend|stop>` (défaut `snapshot`), `--compress <zstd|gzip|lzo|0>` (défaut `zstd`).
-- Sous-commande `vm backup list <vmid>` pour lister les sauvegardes existantes (cible).
-- API : `pvesh create /nodes/<node>/vzdump --vmid <ids> ...`.
+Seulement avec `pvesh`, sur le nœud de l'invité, invité en marche. CT : `pct console`. VM : `qm terminal` (port série requis). Sortie : `Ctrl+a q`.
 
 ## Exigences non fonctionnelles
 
-- Aucun `log.Fatal` hors de `main` ; erreurs remontées et affichées proprement.
-- Le client `pvesh` est une interface : les tests unitaires utilisent un faux client avec des réponses JSON enregistrées.
-- Réponses JSON décodées dans des structs typées (pas de `map[string]interface{}` + assertions non vérifiées).
-- Aucun état global mutable partagé entre goroutines (`sync.WaitGroup` global, slices partagées).
-- La version affichée par `vm --version` est injectée au build.
+- Aucun `log.Fatal` ni `os.Exit` hors de `main` ; les erreurs remontent jusqu'à `cli.Run`.
+- Le transport est une interface (`pve.Backend`) ; les tests utilisent un faux backend et un faux serveur HTTP Proxmox.
+- Réponses JSON décodées dans des structs typées.
+- Aucun état global mutable partagé entre goroutines.
+- La version affichée par `vm --version` est injectée au build depuis `nfpm.yaml`.
+- Compile pour Linux, Windows et macOS (affichage sans mode raw du terminal).
