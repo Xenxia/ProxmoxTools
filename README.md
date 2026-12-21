@@ -38,32 +38,6 @@ source (`/etc/apt/sources.list.d/proxmoxtool.sources`), then installs the
 `setup-update` package itself. After that plain `apt` works too
 (`apt install vm-cli`, `apt upgrade`).
 
-## Adding a tool
-
-1. Create a folder at the repository root.
-2. Describe the package in `<tool>/nfpm.yaml` ([nfpm format](https://nfpm.goreleaser.com/configuration/)):
-   name, version, description, dependencies, and the files to install from `build/`.
-   Copy `vm-cli/nfpm.yaml`. Use `arch: ${GOARCH}` for a binary, `arch: all` for a script.
-3. How it is built:
-   - Go module: built automatically. `tool.conf` sets `MAIN`, `BIN` (file name in
-     `build/`) and `VERSION_VAR` (Go variable that receives the package version).
-   - Anything else: a `build.sh` that writes into `$BUILD_DIR` (see `setup-update/build.sh`).
-4. Merge into `main`: the CI builds the `.deb`, publishes the repository and
-   `setup-update` lists it. Bump `version` in `nfpm.yaml` to ship an update.
-
-Build locally: `scripts/build-packages.sh` (needs `nfpm` and `apt-utils`, output in `dist/`).
-
-## Repository setup (once)
-
-- Settings > Pages > Source: **GitHub Actions**.
-- Settings > Secrets and variables > Actions: secret `APT_GPG_PRIVATE_KEY`, an
-  armored private key without passphrase used to sign the repository:
-
-  ```bash
-  gpg --batch --passphrase '' --quick-gen-key "ProxmoxTool APT <you@example.com>" ed25519 sign never
-  gpg --armor --export-secret-keys "ProxmoxTool APT" > apt-key.asc   # paste into the secret, then delete the file
-  ```
-
 ## [Wiki](https://github.com/Xenxia/ProxmoxTool/wiki)
 
 ## TODO
