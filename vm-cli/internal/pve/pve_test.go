@@ -211,3 +211,35 @@ func TestNewHTTP(t *testing.T) {
 		t.Error("missing token should fail")
 	}
 }
+
+func TestDisks(t *testing.T) {
+	cfg := map[string]any{
+		"scsi0":    "local-lvm:vm-100-disk-0,iothread=1,size=32G",
+		"scsi1":    "ceph:vm-100-disk-1,size=1T",
+		"ide2":     "local:iso/debian.iso,media=cdrom,size=600M",
+		"ide0":     "none,media=cdrom",
+		"efidisk0": "local-lvm:vm-100-disk-2,efitype=4m,size=4M",
+		"mp0":      "/mnt/host,mp=/data",
+		"unused0":  "local-lvm:vm-100-disk-3",
+		"net0":     "virtio=AA:BB,bridge=vmbr0",
+		"memory":   2048.0,
+	}
+	got := Disks(cfg)
+	want := []Disk{
+		{"efidisk0", "local-lvm", 4 << 20},
+		{"scsi0", "local-lvm", 32 << 30},
+		{"scsi1", "ceph", 1 << 40},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestParseSize(t *testing.T) {
+	cases := map[string]int64{"32G": 32 << 30, "512M": 512 << 20, "1.5T": 3 << 39, "1024": 1024, "": 0, "abc": 0}
+	for in, want := range cases {
+		if got := ParseSize(in); got != want {
+			t.Errorf("ParseSize(%q) = %d want %d", in, got, want)
+		}
+	}
+}

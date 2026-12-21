@@ -41,10 +41,17 @@ func (f *fakePVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	data := func(v any) { _ = json.NewEncoder(w).Encode(map[string]any{"data": v}) }
 	switch {
+	case path == "/cluster/resources" && r.URL.Query().Get("type") == "node":
+		data([]map[string]any{{"node": "pve1", "status": "online", "maxcpu": 8, "maxmem": 16 << 30}})
+	case path == "/cluster/resources" && r.URL.Query().Get("type") == "storage":
+		data([]map[string]any{
+			{"storage": "local", "node": "pve1", "plugintype": "dir", "content": "iso,backup", "shared": 0, "status": "available", "disk": 1 << 30, "maxdisk": 100 << 30},
+			{"storage": "local-lvm", "node": "pve1", "plugintype": "lvmthin", "content": "images,rootdir", "shared": 0, "status": "available", "disk": 10 << 30, "maxdisk": 200 << 30},
+		})
 	case path == "/cluster/resources":
 		data([]map[string]any{
-			{"vmid": 100, "name": "web", "node": "pve1", "type": "qemu", "status": "running", "uptime": 3700, "cpu": 0.05, "maxcpu": 2, "mem": 1 << 30, "maxmem": 2 << 30},
-			{"vmid": 101, "name": "db", "node": "pve1", "type": "lxc", "status": "stopped"},
+			{"vmid": 100, "name": "web", "node": "pve1", "type": "qemu", "status": "running", "uptime": 3700, "cpu": 0.05, "maxcpu": 2, "mem": 1 << 30, "maxmem": 2 << 30, "pool": "prod"},
+			{"vmid": 101, "name": "db", "node": "pve1", "type": "lxc", "status": "stopped", "maxcpu": 1, "maxmem": 512 << 20, "pool": "prod"},
 			{"vmid": 1000, "name": "tpl", "node": "pve1", "type": "qemu", "status": "stopped", "template": 1},
 		})
 	case path == "/cluster/nextid":
@@ -195,5 +202,45 @@ func TestReorder(t *testing.T) {
 	want := "vm --host h stop --timeout 30s -f 100 101"
 	if got != want {
 		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestUsage(t *testing.T) {
+	f, srv := newFake(t)
+	out, code := run(t, f, srv, "usage")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	// 100 (2 vCPU, 2 GiB) + 101 (1 vCPU, 512 MiB); the template counts for disk only.
+	// Every guest gets the fake config: one 32G disk on local-lvm, so 3 x 32 GiB.
+	for _, want := range []string{"3 / 8", "2.5 GiB / 16.0 GiB", "96.0 GiB / 200 GiB", "local-lvm", "lvmthin"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("usage output misses %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "iso,backup") || strings.Contains(out, "\n  local ") {
+		t.Errorf("a storage without guest disks is listed:\n%s", out)
+	}
+
+	out, code = run(t, f, srv, "usage", "--running", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var rep UsageReport
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if rep.Total.CPU.Allocated != 2 || rep.Total.Guests != 1 {
+		t.Errorf("running only: %+v", rep.Total)
+	}
+
+	out, _ = run(t, f, srv, "usage", "--pool", "prod", "--json")
+	_ = json.Unmarshal([]byte(out), &rep)
+	if rep.Total.Guests != 2 {
+		t.Errorf("pool prod: %+v", rep.Total)
+	}
+
+	if _, code := run(t, f, srv, "usage", "--node", "nope"); code != 2 {
+		t.Errorf("unknown node should exit 2, got %d", code)
 	}
 }

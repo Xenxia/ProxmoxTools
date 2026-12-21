@@ -40,6 +40,8 @@ type Guest struct {
 	Template flexInt   `json:"template"`
 	Tags     string    `json:"tags"`
 	Lock     string    `json:"lock"`
+	Pool     string    `json:"pool"`
+	MaxDisk  int64     `json:"maxdisk"`
 }
 
 // IsTemplate reports whether the guest is a template.
