@@ -10,6 +10,10 @@ publié sur GitHub Pages (https://xenxia.github.io/ProxmoxTools) par la CI à
 chaque push sur `main`. `pvetools` ajoute ce dépôt et sa clé sur le nœud
 Proxmox, puis passe par `apt` pour installer et mettre à jour les outils.
 
+La page d'accueil du site (`index.html`) est générée par `scripts/build-index.sh`
+à la fin de `build-packages.sh`. Elle liste les paquets et les fichiers du dépôt
+APT ; un nouvel outil y apparaît sans rien modifier.
+
 ## Ajouter un outil
 
 1. Créer un dossier à la racine du dépôt.

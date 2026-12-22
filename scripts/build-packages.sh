@@ -23,6 +23,7 @@
 #   dists/stable/main/binary-<arch>/Packages{,.gz}
 #   KEY.gpg, KEY.asc         clé publique du dépôt (si signé)
 #   pvetools.sh          script d'amorçage
+#   index.html           page d'accueil (scripts/build-index.sh)
 
 set -euo pipefail
 
@@ -144,6 +145,7 @@ else
 fi
 
 install -m 644 "$ROOT/pvetools/pvetools.sh" pvetools.sh
+"$ROOT/scripts/build-index.sh" "$OUT"
 
 echo
 echo "== paquets"

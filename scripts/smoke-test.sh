@@ -16,6 +16,13 @@ server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
 sleep 1
 
+# Page d'accueil : chaque lien local doit mener à un fichier publié.
+links="$(curl -fsS "http://127.0.0.1:$PORT/" | grep -o 'href="[^":]*"' | cut -d'"' -f2)"
+grep -q '^pool/.*\.deb$' <<<"$links"
+while IFS= read -r link; do
+	curl -fsS -o /dev/null "http://127.0.0.1:$PORT/$link"
+done <<<"$links"
+
 # sudo ne transmet pas l'environnement (sudo -E est ignoré par sudo-rs) :
 # les variables sont passées explicitement via env.
 sudo env PT_APT_URL="http://127.0.0.1:$PORT" NO_COLOR=1 bash pvetools.sh setup
