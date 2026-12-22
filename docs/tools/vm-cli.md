@@ -1,6 +1,6 @@
 # vm-cli — spécification fonctionnelle
 
-> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v2.1.0
+> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v2.2.0
 
 ## Objectif
 
@@ -28,7 +28,7 @@ Les options peuvent être placées avant ou après les VMID (`vm destroy 101 --y
 | Commande | Description |
 |---|---|
 | `vm list` (alias `ls`) | Tableau des invités : VMID, statut, type, nom, nœud (si cluster), uptime, CPU, mémoire |
-| `vm alloc` | vCPU, RAM et disque alloués, comparés à la capacité des nœuds et des stockages |
+| `vm alloc [sélecteur]` | vCPU, RAM et disque alloués, comparés à la capacité des nœuds et des stockages, ou détaillés par invité |
 | `vm config <vmid>` | Configuration groupée par section |
 | `vm start <sélecteur>` | Démarre les invités arrêtés |
 | `vm stop <sélecteur>` | Arrêt propre (`shutdown`) ; `--force` tue après le délai, `--kill` arrête tout de suite |
@@ -49,9 +49,12 @@ Options : `--sort, -s <id|status|type|name|node|uptime|cpu|mem>` (défaut `id`),
 
 ### `vm alloc`
 
-Options : `--running` (seulement les invités en marche), `--pool <pool>` (un pool de ressources), `--node, -n <nœud>`, `--json`.
+Options : `--guests, -g` (détail par invité), `--running` (seulement les invités en marche), `--pool <pool>` (un pool de ressources), `--node, -n <nœud>`, `--json`.
 
 - Par nœud : nombre d'invités, vCPU alloués / threads du nœud, RAM allouée / RAM du nœud, disque alloué / taille des stockages du nœud qui acceptent des disques d'invités (`images` ou `rootdir`). Une ligne Total quand il y a plusieurs nœuds.
+- Par invité, avec `--guests` ou un sélecteur (`vm alloc 100 web`) : un tableau remplace les deux autres, avec les vCPU, la RAM, le disque et les stockages de chaque invité, puis une ligne Total. Les pourcentages sont la part des threads et de la RAM du nœud de l'invité. Les filtres `--running`, `--pool` et `--node` s'appliquent aussi.
+- `--json` ajoute alors un tableau `guests`, avec chaque disque (`key`, `storage`, `size`). Avec un sélecteur, les totaux par nœud et par stockage ne comptent que les invités choisis.
+- Un invité dont la config est illisible affiche `?` pour le disque (`"disks": null` en JSON) et un avertissement.
 - Par stockage : alloué, utilisé, total. Un stockage partagé est compté une seule fois.
 - Le disque alloué vient de la config de chaque invité (`size=` des disques). Les CD-ROM, les bind mounts et les volumes `unused` sont exclus.
 - Les templates comptent pour le disque, pas pour les vCPU ni la RAM.

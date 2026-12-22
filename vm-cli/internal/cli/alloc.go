@@ -5,20 +5,24 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/urfave/cli/v2"
 
 	"vm-cli/internal/pve"
+	"vm-cli/internal/selector"
 	"vm-cli/internal/ui"
 )
 
 var cmdAlloc = &cli.Command{
 	Name:      "alloc",
 	Usage:     "allocated vCPU, RAM and disk against what the nodes and storages have",
-	UsageText: "vm alloc [--running] [--pool name] [--node pve1] [--json]",
+	ArgsUsage: "[vmid...]",
+	UsageText: "vm alloc [--guests | <vmid>...] [--running] [--pool name] [--node pve1] [--json]",
 	Flags: []cli.Flag{
+		&cli.BoolFlag{Name: "guests", Aliases: []string{"g"}, Usage: "show what each guest is given (implied by a VMID or name)"},
 		&cli.BoolFlag{Name: "running", Usage: "count only running guests"},
 		&cli.StringFlag{Name: "pool", Usage: "count only guests of this resource pool"},
 		&cli.StringFlag{Name: "node", Aliases: []string{"n"}, Usage: "only this node"},
@@ -30,8 +34,11 @@ var cmdAlloc = &cli.Command{
 			return err
 		}
 		var r AllocReport
+		detail := ctx.Bool("guests") || ctx.NArg() > 0
 		err = ui.Spin("Reading nodes, storages and guest configurations", func() error {
 			r, err = collectAlloc(ctx.Context, c, allocFilter{
+				Select:  ctx.Args().Slice(),
+				Guests:  detail,
 				Running: ctx.Bool("running"),
 				Pool:    ctx.String("pool"),
 				Node:    ctx.String("node"),
@@ -46,12 +53,18 @@ var cmdAlloc = &cli.Command{
 			enc.SetIndent("", "  ")
 			return enc.Encode(r)
 		}
-		printAlloc(r)
+		if detail {
+			printGuestAlloc(r)
+		} else {
+			printAlloc(r)
+		}
 		return nil
 	},
 }
 
 type allocFilter struct {
+	Select  []string // VMIDs or names, empty for every guest
+	Guests  bool     // fill AllocReport.Guests
 	Running bool
 	Pool    string
 	Node    string
@@ -84,11 +97,34 @@ type StorageAlloc struct {
 	Total     int64  `json:"total"`
 }
 
+// GuestAlloc is what one guest is given. Memory and disk are in bytes; a
+// template has no vCPU nor memory since it never runs.
+type GuestAlloc struct {
+	VMID     int           `json:"vmid"`
+	Name     string        `json:"name"`
+	Type     pve.GuestType `json:"type"`
+	Node     string        `json:"node"`
+	Status   string        `json:"status"`
+	Template bool          `json:"template"`
+	CPU      int64         `json:"vcpu"`
+	Mem      int64         `json:"memory"`
+	Disk     int64         `json:"disk"`
+	Disks    []DiskAlloc   `json:"disks"` // null when the config could not be read
+}
+
+// DiskAlloc is one disk of a guest.
+type DiskAlloc struct {
+	Key     string `json:"key"`
+	Storage string `json:"storage"`
+	Size    int64  `json:"size"`
+}
+
 // AllocReport is what `vm alloc` shows.
 type AllocReport struct {
 	Nodes    []NodeAlloc    `json:"nodes"`
 	Total    NodeAlloc      `json:"total"`
 	Storages []StorageAlloc `json:"storages"`
+	Guests   []GuestAlloc   `json:"guests,omitempty"` // only with --guests or a VMID
 	Warnings []string       `json:"warnings,omitempty"`
 }
 
@@ -107,6 +143,11 @@ func collectAlloc(ctx context.Context, c *pve.Client, f allocFilter) (AllocRepor
 		return rep, err
 	}
 
+	if len(f.Select) > 0 {
+		if guests, err = selector.Select(f.Select, guests); err != nil {
+			return rep, cli.Exit(err.Error(), 2)
+		}
+	}
 	var gs []pve.Guest
 	for _, g := range guests {
 		if f.Running && !g.Running() {
@@ -131,8 +172,32 @@ func collectAlloc(ctx context.Context, c *pve.Client, f allocFilter) (AllocRepor
 	}
 
 	disks, warns := guestDisks(ctx, c, gs)
+	rep = buildAlloc(nodes, gs, storages, disks, f.Node)
 	rep.Warnings = warns
-	return buildAlloc(nodes, gs, storages, disks, f.Node), nil
+	if f.Guests {
+		rep.Guests = guestAllocs(gs, disks)
+	}
+	return rep, nil
+}
+
+// guestAllocs lists what each guest is given, in the order of gs.
+func guestAllocs(gs []pve.Guest, disks map[int][]pve.Disk) []GuestAlloc {
+	out := make([]GuestAlloc, 0, len(gs))
+	for _, g := range gs {
+		a := GuestAlloc{VMID: g.VMID, Name: g.Name, Type: g.Type, Node: g.Node, Status: g.Status, Template: g.IsTemplate()}
+		if !a.Template {
+			a.CPU, a.Mem = int64(g.MaxCPU), g.MaxMem
+		}
+		if ds, ok := disks[g.VMID]; ok {
+			a.Disks = make([]DiskAlloc, 0, len(ds))
+			for _, d := range ds {
+				a.Disk += d.Size
+				a.Disks = append(a.Disks, DiskAlloc{Key: d.Key, Storage: d.Storage, Size: d.Size})
+			}
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // guestDisks reads every configuration (8 at a time) and returns the disks
@@ -290,10 +355,90 @@ func printAlloc(r AllocReport) {
 	}
 	fmt.Println()
 	fmt.Println(ui.Paint(ui.Gray, "vCPU and RAM: what guests are given, against the node's threads and memory. Templates count for disk only."))
+	printWarnings(r)
+	fmt.Println()
+}
+
+func printWarnings(r AllocReport) {
 	for _, w := range r.Warnings {
 		fmt.Println(ui.Paint(ui.Yellow, "! ") + w)
 	}
+}
+
+// printGuestAlloc prints one line per guest, with its share of its node.
+func printGuestAlloc(r AllocReport) {
+	if len(r.Guests) == 0 {
+		fmt.Println("no guest")
+		return
+	}
+	nodes := make(map[string]NodeAlloc, len(r.Nodes))
+	for _, n := range r.Nodes {
+		nodes[n.Node] = n
+	}
+	multiNode := len(r.Nodes) > 1
+	header := []string{"VMID", "Status", "Type", "Name"}
+	if multiNode {
+		header = append(header, "Node")
+	}
+	header = append(header, "vCPU", "RAM", "Disk", "Storage")
+
 	fmt.Println()
+	t := ui.NewTable(os.Stdout, header...)
+	for _, g := range r.Guests {
+		row := []string{strconv.Itoa(g.VMID), paintStatus(g.Status, g.Template), g.Type.Short(), g.Name}
+		if multiNode {
+			row = append(row, g.Node)
+		}
+		cpu, mem := "-", "-"
+		if !g.Template {
+			n := nodes[g.Node]
+			cpu = ratio(fmt.Sprint(g.CPU), "", Amount{Allocated: g.CPU, Total: n.CPU.Total})
+			mem = ratio(ui.Bytes(g.Mem), "", Amount{Allocated: g.Mem, Total: n.Mem.Total})
+		}
+		disk := ui.Bytes(g.Disk)
+		if g.Disks == nil {
+			disk = ui.Paint(ui.Yellow, "?")
+		}
+		t.Append(append(row, cpu, mem, disk, storageSummary(g.Disks)))
+	}
+	if len(r.Guests) > 1 {
+		row := []string{ui.Paint(ui.Bold, "Total"), "", "", fmt.Sprintf("%d guests", len(r.Guests))}
+		if multiNode {
+			row = append(row, "")
+		}
+		t.Append(append(row,
+			ratio(fmt.Sprint(r.Total.CPU.Allocated), "", r.Total.CPU),
+			ratio(ui.Bytes(r.Total.Mem.Allocated), "", r.Total.Mem),
+			ui.Bytes(r.Total.Disk.Allocated), ""))
+	}
+	t.Render()
+	fmt.Println()
+	fmt.Println(ui.Paint(ui.Gray, "Percentages: share of the threads and memory of the guest's node. Templates count for disk only."))
+	printWarnings(r)
+	fmt.Println()
+}
+
+// storageSummary names the storages of the disks, with the size on each when
+// there are several: "local-lvm" or "local-lvm 32.0 GiB, nas 500 GiB".
+func storageSummary(ds []DiskAlloc) string {
+	size := map[string]int64{}
+	var names []string
+	for _, d := range ds {
+		if _, ok := size[d.Storage]; !ok {
+			names = append(names, d.Storage)
+		}
+		size[d.Storage] += d.Size
+	}
+	if len(names) == 0 {
+		return "-"
+	}
+	if len(names) == 1 {
+		return names[0]
+	}
+	for i, n := range names {
+		names[i] = n + " " + ui.Bytes(size[n])
+	}
+	return strings.Join(names, ", ")
 }
 
 // ratio prints "a / b  75%", the percentage yellow above 80% and red above 100%.

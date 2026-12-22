@@ -128,6 +128,20 @@ func SortGuests(gs []pve.Guest, less lessFunc, reverse bool) {
 	})
 }
 
+// paintStatus colors a guest status; a template shows as "template".
+func paintStatus(status string, template bool) string {
+	switch {
+	case template:
+		return ui.Paint(ui.Cyan, "template")
+	case status == "running":
+		return ui.Paint(ui.Green, status)
+	case status == "stopped":
+		return ui.Paint(ui.Red, status)
+	default:
+		return ui.Paint(ui.Yellow, status)
+	}
+}
+
 func printGuests(gs []pve.Guest) {
 	if len(gs) == 0 {
 		fmt.Println("no guest")
@@ -149,17 +163,7 @@ func printGuests(gs []pve.Guest) {
 	fmt.Println()
 	t := ui.NewTable(os.Stdout, header...)
 	for _, g := range gs {
-		status := g.Status
-		switch {
-		case g.IsTemplate():
-			status = ui.Paint(ui.Cyan, "template")
-		case g.Status == "running":
-			status = ui.Paint(ui.Green, status)
-		case g.Status == "stopped":
-			status = ui.Paint(ui.Red, status)
-		default:
-			status = ui.Paint(ui.Yellow, status)
-		}
+		status := paintStatus(g.Status, g.IsTemplate())
 		if g.Lock != "" {
 			status += ui.Paint(ui.Yellow, " ("+g.Lock+")")
 		}

@@ -8,6 +8,7 @@
 | --- | --- |
 | `vm list [--sort uptime -r] [--status running] [--type ct] [--node pve1] [--json]` | List guests of the cluster |
 | `vm alloc [--running] [--pool p] [--node n] [--json]` | Allocated vCPU, RAM and disk per node against its capacity, and per storage |
+| `vm alloc --guests` or `vm alloc <vmid>...` | The same, guest by guest: vCPU, RAM, disk and storages of each one |
 | `vm config <vmid> [--current] [--snapshot s] [--json]` | Configuration grouped by section |
 | `vm start <vmid>...` | Start |
 | `vm stop <vmid>... [--force] [--kill] [--timeout 3m]` | Clean shutdown; `--force` kills after the timeout, `--kill` stops at once |

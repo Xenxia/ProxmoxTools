@@ -19,6 +19,8 @@ type fakePVE struct {
 	mu    sync.Mutex
 	calls []string
 	forms map[string]string // last body per path
+	// badConfig is a VMID whose config cannot be read.
+	badConfig string
 }
 
 const testUPID = "UPID:pve1:0001:0002:0003:task:100:root@pam:"
@@ -56,6 +58,8 @@ func (f *fakePVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	case path == "/cluster/nextid":
 		data("102")
+	case f.badConfig != "" && strings.HasSuffix(path, "/"+f.badConfig+"/config"):
+		http.Error(w, "config broken", http.StatusInternalServerError)
 	case strings.HasSuffix(path, "/config"):
 		data(map[string]any{"name": "web", "cores": 2, "memory": 2048, "net0": "virtio=AA:BB,bridge=vmbr0", "scsi0": "local-lvm:vm-100-disk-0,size=32G", "digest": "abc"})
 	case strings.Contains(path, "/tasks/") && strings.HasSuffix(path, "/status"):
@@ -242,5 +246,71 @@ func TestAlloc(t *testing.T) {
 
 	if _, code := run(t, f, srv, "alloc", "--node", "nope"); code != 2 {
 		t.Errorf("unknown node should exit 2, got %d", code)
+	}
+}
+
+func TestAllocGuests(t *testing.T) {
+	f, srv := newFake(t)
+	out, code := run(t, f, srv, "alloc", "--guests")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	// 100 has 2 of 8 threads and 2 of 16 GiB; 3 x 32 GiB of disk in total.
+	for _, want := range []string{"web", "2  25%", "2.0 GiB  12%", "32.0 GiB", "local-lvm", "template", "3 guests", "96.0 GiB"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("alloc --guests output misses %q:\n%s", want, out)
+		}
+	}
+
+	// A VMID or a name implies --guests; flags may follow it.
+	out, code = run(t, f, srv, "alloc", "web", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var rep AllocReport
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Guests) != 1 {
+		t.Fatalf("one guest expected: %+v", rep.Guests)
+	}
+	g := rep.Guests[0]
+	if g.VMID != 100 || g.CPU != 2 || g.Mem != 2<<30 || g.Disk != 32<<30 || len(g.Disks) != 1 || g.Disks[0].Key != "scsi0" {
+		t.Errorf("guest 100: %+v", g)
+	}
+
+	if out, _ = run(t, f, srv, "alloc", "all", "--running"); strings.Contains(out, "db") || !strings.Contains(out, "web") {
+		t.Errorf("--running should keep only web:\n%s", out)
+	}
+	if out, _ = run(t, f, srv, "alloc", "--json"); strings.Contains(out, `"guests": [`) {
+		t.Errorf("guest details without --guests:\n%s", out)
+	}
+	if _, code = run(t, f, srv, "alloc", "999"); code != 2 {
+		t.Errorf("unknown vmid should exit 2, got %d", code)
+	}
+}
+
+// The warnings used to be dropped from the report.
+func TestAllocUnreadableConfig(t *testing.T) {
+	f, srv := newFake(t)
+	f.badConfig = "101"
+	for _, args := range [][]string{{"alloc"}, {"alloc", "--guests"}} {
+		out, code := run(t, f, srv, args...)
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+		if !strings.Contains(out, "CT db:101: disks not counted") {
+			t.Errorf("%v: warning missing:\n%s", args, out)
+		}
+		if len(args) > 1 && !strings.Contains(out, "?") {
+			t.Errorf("unknown disk size should show ?:\n%s", out)
+		}
+	}
+}
+
+func TestStorageSummary(t *testing.T) {
+	got := storageSummary([]DiskAlloc{{"scsi0", "lvm", 32 << 30}, {"scsi1", "nas", 8 << 30}, {"scsi2", "lvm", 32 << 30}})
+	if want := "lvm 64.0 GiB, nas 8.0 GiB"; got != want {
+		t.Errorf("got %q want %q", got, want)
 	}
 }
