@@ -22,7 +22,7 @@ var cmdAlloc = &cli.Command{
 	ArgsUsage: "[vmid...]",
 	UsageText: "vm alloc [--guests | <vmid>...] [--running] [--pool name] [--node pve1] [--json]",
 	Flags: []cli.Flag{
-		&cli.BoolFlag{Name: "guests", Aliases: []string{"g"}, Usage: "show what each guest is given (implied by a VMID or name)"},
+		&cli.BoolFlag{Name: "guests", Aliases: []string{"g"}, Usage: "show the nodes, then what each guest is given (a VMID or name shows only those guests)"},
 		&cli.BoolFlag{Name: "running", Usage: "count only running guests"},
 		&cli.StringFlag{Name: "pool", Usage: "count only guests of this resource pool"},
 		&cli.StringFlag{Name: "node", Aliases: []string{"n"}, Usage: "only this node"},
@@ -54,6 +54,10 @@ var cmdAlloc = &cli.Command{
 			return enc.Encode(r)
 		}
 		if detail {
+			if ctx.Bool("guests") {
+				fmt.Println()
+				printNodes(r)
+			}
 			printGuestAlloc(r)
 		} else {
 			printAlloc(r)
@@ -309,8 +313,8 @@ func buildAlloc(nodes []pve.Node, gs []pve.Guest, storages []pve.Storage, disks 
 	return rep
 }
 
-func printAlloc(r AllocReport) {
-	fmt.Println()
+// printNodes prints the table of the nodes.
+func printNodes(r AllocReport) {
 	t := ui.NewTable(os.Stdout, "Node", "Guests", "vCPU", "RAM", "Disk")
 	row := func(n NodeAlloc) []string {
 		name := n.Node
@@ -334,6 +338,11 @@ func printAlloc(r AllocReport) {
 		t.Append(tot)
 	}
 	t.Render()
+}
+
+func printAlloc(r AllocReport) {
+	fmt.Println()
+	printNodes(r)
 
 	if len(r.Storages) > 0 {
 		fmt.Println()

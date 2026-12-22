@@ -256,13 +256,21 @@ func TestAllocGuests(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	// 100 has 2 of 8 threads and 2 of 16 GiB; 3 x 32 GiB of disk in total.
-	for _, want := range []string{"web", "2  25%", "2.0 GiB  12%", "32.0 GiB", "local-lvm", "template", "3 guests", "96.0 GiB"} {
+	for _, want := range []string{"web", "2  25%", "2.0 GiB  12%", "32.0 GiB", "local-lvm", "template", "3 guests", "96.0 GiB", "3 (1 running)", "3 / 8  38%"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("alloc --guests output misses %q:\n%s", want, out)
 		}
 	}
 
-	// A VMID or a name implies --guests; flags may follow it.
+	// A VMID alone shows only the guests; with -g the nodes are kept.
+	if out, _ = run(t, f, srv, "alloc", "web"); strings.Contains(out, "running)") {
+		t.Errorf("alloc web should not show the nodes:\n%s", out)
+	}
+	if out, _ = run(t, f, srv, "alloc", "web", "-g"); !strings.Contains(out, "1 (1 running)") {
+		t.Errorf("alloc web -g should show the nodes:\n%s", out)
+	}
+
+	// A VMID or a name fills the guest details; flags may follow it.
 	out, code = run(t, f, srv, "alloc", "web", "--json")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)

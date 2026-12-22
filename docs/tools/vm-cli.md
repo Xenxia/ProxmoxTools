@@ -1,6 +1,6 @@
 # vm-cli — spécification fonctionnelle
 
-> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v2.2.0
+> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v2.2.1
 
 ## Objectif
 
@@ -52,7 +52,7 @@ Options : `--sort, -s <id|status|type|name|node|uptime|cpu|mem>` (défaut `id`),
 Options : `--guests, -g` (détail par invité), `--running` (seulement les invités en marche), `--pool <pool>` (un pool de ressources), `--node, -n <nœud>`, `--json`.
 
 - Par nœud : nombre d'invités, vCPU alloués / threads du nœud, RAM allouée / RAM du nœud, disque alloué / taille des stockages du nœud qui acceptent des disques d'invités (`images` ou `rootdir`). Une ligne Total quand il y a plusieurs nœuds.
-- Par invité, avec `--guests` ou un sélecteur (`vm alloc 100 web`) : un tableau remplace les deux autres, avec les vCPU, la RAM, le disque et les stockages de chaque invité, puis une ligne Total. Les pourcentages sont la part des threads et de la RAM du nœud de l'invité. Les filtres `--running`, `--pool` et `--node` s'appliquent aussi.
+- Par invité : `--guests` garde le tableau des nœuds et affiche dessous celui des invités, à la place des stockages ; un sélecteur seul (`vm alloc 100 web`) n'affiche que les invités choisis. Le tableau des invités donne les vCPU, la RAM, le disque et les stockages de chaque invité, puis une ligne Total. Les pourcentages sont la part des threads et de la RAM du nœud de l'invité. Les filtres `--running`, `--pool` et `--node` s'appliquent aussi.
 - `--json` ajoute alors un tableau `guests`, avec chaque disque (`key`, `storage`, `size`). Avec un sélecteur, les totaux par nœud et par stockage ne comptent que les invités choisis.
 - Un invité dont la config est illisible affiche `?` pour le disque (`"disks": null` en JSON) et un avertissement.
 - Par stockage : alloué, utilisé, total. Un stockage partagé est compté une seule fois.
