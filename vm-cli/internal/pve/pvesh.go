@@ -72,7 +72,12 @@ func (p Pvesh) Do(ctx context.Context, method, path string, params url.Values) (
 		}
 		return nil, fmt.Errorf("%s %s: %s", method, path, msg)
 	}
-	return ParsePveshOutput(stdout.Bytes())
+	raw, err := ParsePveshOutput(stdout.Bytes())
+	if err != nil && method == "PUT" {
+		// Updates may return nothing and still print progress lines.
+		return nil, nil
+	}
+	return raw, err
 }
 
 // ParsePveshOutput extracts the JSON document from pvesh output.

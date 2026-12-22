@@ -60,6 +60,12 @@ func (f *fakePVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data("102")
 	case f.badConfig != "" && strings.HasSuffix(path, "/"+f.badConfig+"/config"):
 		http.Error(w, "config broken", http.StatusInternalServerError)
+	case strings.HasSuffix(path, "/config") && r.Method == "PUT", strings.HasSuffix(path, "/resize"):
+		data(nil)
+	case strings.HasSuffix(path, "/config") && r.Method == "POST":
+		data(testUPID)
+	case strings.HasSuffix(path, "/pending"):
+		data([]map[string]any{{"key": "cores", "value": 2, "pending": 4}, {"key": "net0", "value": "x", "delete": 1}, {"key": "name", "value": "web"}})
 	case strings.HasSuffix(path, "/config"):
 		data(map[string]any{"name": "web", "cores": 2, "memory": 2048, "net0": "virtio=AA:BB,bridge=vmbr0", "scsi0": "local-lvm:vm-100-disk-0,size=32G", "digest": "abc"})
 	case strings.Contains(path, "/tasks/") && strings.HasSuffix(path, "/status"):
@@ -105,7 +111,7 @@ func TestListAndConfig(t *testing.T) {
 		t.Errorf("uptime or template missing:\n%s", out)
 	}
 
-	out, code = run(t, f, srv, "config", "100")
+	out, code = run(t, f, srv, "config", "show", "100")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}

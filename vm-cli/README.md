@@ -10,7 +10,10 @@
 | `vm alloc [--running] [--pool p] [--node n] [--json]` | Allocated vCPU, RAM and disk per node against its capacity, and per storage |
 | `vm alloc --guests` | The nodes, then the vCPU, RAM, disk and storages of each guest |
 | `vm alloc <vmid>...` | The same guest table, only for these guests |
-| `vm config <vmid> [--current] [--snapshot s] [--json]` | Configuration grouped by section |
+| `vm config show <vmid> [--current] [--snapshot s] [--json]` | Configuration grouped by section |
+| `vm config set <vmid> <key>=<value>...` | Change parameters; `net0.tag=20` changes one option, `scsi0.size=+10G` grows a disk |
+| `vm config add <vmid> <device>=<value>...` | Add a disk, network card, ... on the first free number: `scsi=local-lvm:32` |
+| `vm config delete <vmid> <key>... [--yes]` | Remove parameters or devices; deleting `unusedN` erases the disk |
 | `vm start <vmid>...` | Start |
 | `vm stop <vmid>... [--force] [--kill] [--timeout 3m]` | Clean shutdown; `--force` kills after the timeout, `--kill` stops at once |
 | `vm reboot <vmid>...` | Reboot running guests |
@@ -21,6 +24,7 @@
 
 `<vmid>` accepts `100`, `100.101`, `100,101`, `100-105`, a guest name, or `all`.
 Flags can go before or after the VMIDs.
+`vm config set --help` lists every parameter, with its values and whether it applies to VMs or containers.
 
 ## Where it runs
 

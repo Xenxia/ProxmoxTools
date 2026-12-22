@@ -29,7 +29,7 @@ PVETOOLS_VERSION="dev"
 PT_APT_URL="${PT_APT_URL:-https://xenxia.github.io/ProxmoxTools}"
 PT_APT_URL="${PT_APT_URL%/}"
 PT_SUITE="stable"
-PT_ORIGIN="ProxmoxTool"
+PT_ORIGIN="ProxmoxTools"
 PT_KEYRING="/etc/apt/keyrings/proxmoxtool.gpg"
 PT_SOURCES="/etc/apt/sources.list.d/proxmoxtool.sources"
 

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -241,5 +243,19 @@ func TestParseSize(t *testing.T) {
 		if got := ParseSize(in); got != want {
 			t.Errorf("ParseSize(%q) = %d want %d", in, got, want)
 		}
+	}
+}
+
+// A container update prints progress lines and no result.
+func TestPveshPutWithoutResult(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "pvesh")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho 'Logical volume created.'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := (Pvesh{Bin: bin}).Do(context.Background(), "PUT", "/x", nil); err != nil || raw != nil {
+		t.Errorf("PUT: %q %v", raw, err)
+	}
+	if _, err := (Pvesh{Bin: bin}).Do(context.Background(), "GET", "/x", nil); err == nil {
+		t.Error("GET without JSON should fail")
 	}
 }

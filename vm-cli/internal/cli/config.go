@@ -17,9 +17,22 @@ import (
 )
 
 var cmdConfig = &cli.Command{
-	Name:      "config",
+	Name:        "config",
+	Usage:       "show or change the configuration of a VM or container",
+	Subcommands: []*cli.Command{cmdConfigShow, cmdConfigSet, cmdConfigAdd, cmdConfigDelete},
+	Action: func(ctx *cli.Context) error {
+		if ctx.NArg() == 0 {
+			return cli.ShowSubcommandHelp(ctx)
+		}
+		a := ctx.Args().First()
+		return cli.Exit(fmt.Sprintf("unknown command %q: use show, set, add or delete, e.g. vm config show %s", a, a), 2)
+	},
+}
+
+var cmdConfigShow = &cli.Command{
+	Name:      "show",
 	Usage:     "show the configuration of a VM or container, grouped by section",
-	UsageText: "vm config <vmid> [--current] [--snapshot name] [--json]",
+	UsageText: "vm config show <vmid> [--current] [--snapshot name] [--json]",
 	Flags: []cli.Flag{
 		&cli.BoolFlag{Name: "current", Usage: "running values instead of pending changes"},
 		&cli.StringFlag{Name: "snapshot", Usage: "configuration saved in this snapshot"},

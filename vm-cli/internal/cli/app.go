@@ -91,7 +91,7 @@ func client(ctx *cli.Context) (*pve.Client, error) {
 // selectGuests loads the guest list and resolves the command arguments.
 func selectGuests(ctx *cli.Context) (*pve.Client, []pve.Guest, error) {
 	if ctx.NArg() == 0 {
-		return nil, nil, cli.Exit("missing VMID (see: vm "+ctx.Command.Name+" --help)", 2)
+		return nil, nil, cli.Exit("missing VMID (see: "+ctx.Command.HelpName+" --help)", 2)
 	}
 	c, err := client(ctx)
 	if err != nil {
@@ -120,7 +120,7 @@ func loadGuests(ctx *cli.Context, c *pve.Client) (all []pve.Guest, err error) {
 // oneGuest resolves exactly one guest from the first argument.
 func oneGuest(ctx *cli.Context) (*pve.Client, pve.Guest, error) {
 	if ctx.NArg() == 0 {
-		return nil, pve.Guest{}, cli.Exit("missing VMID (see: vm "+ctx.Command.Name+" --help)", 2)
+		return nil, pve.Guest{}, cli.Exit("missing VMID (see: "+ctx.Command.HelpName+" --help)", 2)
 	}
 	c, err := client(ctx)
 	if err != nil {
@@ -190,6 +190,14 @@ func Reorder(app *cli.App, args []string) []string {
 	if cmd == nil {
 		return args
 	}
+	for i+1 < len(args) {
+		sub := findCommand(cmd.Subcommands, args[i+1])
+		if sub == nil {
+			break
+		}
+		cmd = sub
+		i++
+	}
 	out := append([]string{}, args[:i+1]...)
 	var flags, rest []string
 	rem := args[i+1:]
@@ -210,6 +218,15 @@ func Reorder(app *cli.App, args []string) []string {
 		rest = append(rest, a)
 	}
 	return append(append(out, flags...), rest...)
+}
+
+func findCommand(cmds []*cli.Command, name string) *cli.Command {
+	for _, c := range cmds {
+		if c.HasName(name) {
+			return c
+		}
+	}
+	return nil
 }
 
 // takesValue reports whether arg is a known non-boolean flag without "=value".

@@ -1,6 +1,6 @@
 # vm-cli — spécification fonctionnelle
 
-> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v2.2.1
+> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v3.0.0
 
 ## Objectif
 
@@ -29,7 +29,10 @@ Les options peuvent être placées avant ou après les VMID (`vm destroy 101 --y
 |---|---|
 | `vm list` (alias `ls`) | Tableau des invités : VMID, statut, type, nom, nœud (si cluster), uptime, CPU, mémoire |
 | `vm alloc [sélecteur]` | vCPU, RAM et disque alloués, comparés à la capacité des nœuds et des stockages, ou détaillés par invité |
-| `vm config <vmid>` | Configuration groupée par section |
+| `vm config show <vmid>` | Configuration groupée par section |
+| `vm config set <vmid> <clé>=<valeur>...` | Modifie des paramètres |
+| `vm config add <vmid> <périphérique>=<valeur>...` | Ajoute un disque, une carte réseau ou un autre périphérique |
+| `vm config delete <vmid> <clé>...` (alias `rm`) | Retire des paramètres ou des périphériques |
 | `vm start <sélecteur>` | Démarre les invités arrêtés |
 | `vm stop <sélecteur>` | Arrêt propre (`shutdown`) ; `--force` tue après le délai, `--kill` arrête tout de suite |
 | `vm reboot <sélecteur>` | Redémarre les invités en marche |
@@ -60,11 +63,28 @@ Options : `--guests, -g` (détail par invité), `--running` (seulement les invit
 - Les templates comptent pour le disque, pas pour les vCPU ni la RAM.
 - Pourcentage en jaune au-delà de 80 %, en rouge au-delà de 100 % (sur-allocation).
 
-### `vm config <vmid>`
+### `vm config show <vmid>`
 
 Options : `--current` (valeurs en cours, sans les modifications en attente), `--snapshot <nom>`, `--json` (configuration brute).
 
 Sections : Général, CPU / Mémoire, Boot, Disques, Réseau, Périphériques, Autre. Mémoire affichée en MiB et GiB ; `digest`, `meta`, `vmgenid` et `smbios1` masqués.
+
+`vm config <vmid>` (affichage jusqu'à la v2) est une erreur d'usage qui indique `vm config show`.
+
+### `vm config set | add | delete <vmid>`
+
+Un seul invité à la fois. Les paramètres sont ceux de `qm.conf(5)` et `pct.conf(5)`, décrits dans `internal/cli/params.go` et listés par `vm config set --help`. Un paramètre inconnu, ou réservé à l'autre type d'invité, est une erreur d'usage et rien n'est modifié. Les valeurs sont vérifiées par Proxmox, selon la version du nœud.
+
+- `set <clé>=<valeur>` remplace toute la valeur ; `set <clé>.<option>=<valeur>` ne change qu'une option (`net0.tag=20` garde l'adresse MAC et le bridge).
+- `set <disque>.size=50G` ou `+10G` agrandit le disque (`/resize`) ; Proxmox refuse de le réduire.
+- `set sshkeys="$(cat id.pub)"` : les clés sont encodées pour l'API.
+- `add <périphérique>=<valeur>` prend le premier numéro libre ; `add net2=...` impose le numéro et refuse de remplacer l'existant. Pour un CT, `name=ethN` est ajouté à une carte réseau sans nom.
+- `delete <clé>` remet la valeur par défaut ; `delete <clé>.<option>` retire une seule option. Un disque retiré est détaché et devient `unusedN`.
+- `delete unusedN` efface les données du disque : demande confirmation, sauf `--yes` (obligatoire sans terminal).
+- `lock`, `template`, `unprivileged` et les champs internes ne sont pas modifiables.
+- Invité en marche : les changements qui attendent un arrêt puis un démarrage sont signalés (`/pending`).
+- Le `digest` de la configuration lue est envoyé : Proxmox refuse la modification si elle a changé entre-temps.
+- Option `--timeout` (défaut `10m`).
 
 ### `vm start | stop | reboot <sélecteur>`
 
