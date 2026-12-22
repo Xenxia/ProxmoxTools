@@ -30,9 +30,13 @@ var cmdConfig = &cli.Command{
 		if err != nil {
 			return err
 		}
-		cfg, err := c.Config(ctx.Context, g, pve.ConfigOptions{
-			Current:  ctx.Bool("current"),
-			Snapshot: ctx.String("snapshot"),
+		var cfg map[string]any
+		err = ui.Spin("Reading the configuration of "+g.Label(), func() error {
+			cfg, err = c.Config(ctx.Context, g, pve.ConfigOptions{
+				Current:  ctx.Bool("current"),
+				Snapshot: ctx.String("snapshot"),
+			})
+			return err
 		})
 		if err != nil {
 			return err

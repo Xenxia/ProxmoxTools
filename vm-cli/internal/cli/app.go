@@ -97,7 +97,7 @@ func selectGuests(ctx *cli.Context) (*pve.Client, []pve.Guest, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	all, err := c.Guests(ctx.Context)
+	all, err := loadGuests(ctx, c)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -106,6 +106,15 @@ func selectGuests(ctx *cli.Context) (*pve.Client, []pve.Guest, error) {
 		return nil, nil, cli.Exit(err.Error(), 2)
 	}
 	return c, gs, nil
+}
+
+// loadGuests reads the guest list behind a spinner.
+func loadGuests(ctx *cli.Context, c *pve.Client) (all []pve.Guest, err error) {
+	err = ui.Spin("Loading guests", func() error {
+		all, err = c.Guests(ctx.Context)
+		return err
+	})
+	return all, err
 }
 
 // oneGuest resolves exactly one guest from the first argument.
@@ -117,7 +126,7 @@ func oneGuest(ctx *cli.Context) (*pve.Client, pve.Guest, error) {
 	if err != nil {
 		return nil, pve.Guest{}, err
 	}
-	all, err := c.Guests(ctx.Context)
+	all, err := loadGuests(ctx, c)
 	if err != nil {
 		return nil, pve.Guest{}, err
 	}

@@ -38,7 +38,7 @@ var cmdList = &cli.Command{
 		if err != nil {
 			return err
 		}
-		all, err := c.Guests(ctx.Context)
+		all, err := loadGuests(ctx, c)
 		if err != nil {
 			return err
 		}

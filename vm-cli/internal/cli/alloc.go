@@ -29,10 +29,14 @@ var cmdAlloc = &cli.Command{
 		if err != nil {
 			return err
 		}
-		r, err := collectAlloc(ctx.Context, c, allocFilter{
-			Running: ctx.Bool("running"),
-			Pool:    ctx.String("pool"),
-			Node:    ctx.String("node"),
+		var r AllocReport
+		err = ui.Spin("Reading nodes, storages and guest configurations", func() error {
+			r, err = collectAlloc(ctx.Context, c, allocFilter{
+				Running: ctx.Bool("running"),
+				Pool:    ctx.String("pool"),
+				Node:    ctx.String("node"),
+			})
+			return err
 		})
 		if err != nil {
 			return err

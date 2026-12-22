@@ -43,7 +43,7 @@ var cmdClone = &cli.Command{
 			if err != nil || newID < 100 {
 				return cli.Exit("newid must be a number from 100 up", 2)
 			}
-			all, err := c.Guests(ctx.Context)
+			all, err := loadGuests(ctx, c)
 			if err != nil {
 				return err
 			}
@@ -52,7 +52,10 @@ var cmdClone = &cli.Command{
 					return cli.Exit(fmt.Sprintf("VMID %d is already used by %s", newID, o.Name), 2)
 				}
 			}
-		} else if newID, err = c.NextID(ctx.Context); err != nil {
+		} else if err = ui.Spin("Finding a free VMID", func() error {
+			newID, err = c.NextID(ctx.Context)
+			return err
+		}); err != nil {
 			return err
 		}
 

@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestDuration(t *testing.T) {
 	cases := map[int64]string{0: "-", 5: "5s", 65: "1m 5s", 3720: "1h 2m", 90061: "1d 1h 1m"}
@@ -17,5 +20,12 @@ func TestBytes(t *testing.T) {
 		if got := Bytes(in); got != want {
 			t.Errorf("Bytes(%d) = %q want %q", in, got, want)
 		}
+	}
+}
+
+func TestSpinPassesError(t *testing.T) {
+	want := errors.New("boom")
+	if err := Spin("x", func() error { return want }); err != want {
+		t.Errorf("got %v", err)
 	}
 }
