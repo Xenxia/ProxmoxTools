@@ -25,8 +25,13 @@
 Every tool is a Debian package published in a signed APT repository
 (GitHub Pages: https://xenxia.github.io/ProxmoxTools). On the Proxmox host, as root:
 
+Install pvetools.sh
 ```bash
 bash <(curl -fsSL https://xenxia.github.io/ProxmoxTools/pvetools.sh) setup
+```
+
+Commands
+```bash
 pvetools            # interactive menu
 pvetools list       # status of every tool in the repository
 pvetools install vm-cli
@@ -37,14 +42,5 @@ pvetools update     # update every installed tool
 source (`/etc/apt/sources.list.d/proxmoxtool.sources`), then installs the
 `pvetools` package itself. After that plain `apt` works too
 (`apt install vm-cli`, `apt upgrade`).
-
-## [Wiki](https://github.com/Xenxia/ProxmoxTools/wiki)
-
-## TODO
-
-- [x] : Create an install/update script
-- [x] : Create binary
-- [x] : Redo the install/update script
-
 
 
