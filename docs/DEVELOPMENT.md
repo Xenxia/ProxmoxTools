@@ -24,7 +24,7 @@ Proxmox, puis passe par `apt` pour installer et mettre à jour les outils.
      Go qui reçoit la version du paquet via `-ldflags -X`) ;
    - autre chose : un `build.sh` qui écrit dans `$BUILD_DIR` (`VERSION` et
      `GOARCH` sont fournis), comme `pvetools/build.sh`.
-4. Merger dans `main` : la CI construit le `.deb`, publie le dépôt et
+4. Merger dans `main` puis lancer le workflow Deploy : le `.deb` est publié et
    `pvetools` propose l'outil. Rien à modifier dans `pvetools.sh`.
 
 Pour publier une nouvelle version : changer `version` dans `nfpm.yaml`.
@@ -40,14 +40,21 @@ scripts/build-packages.sh            # sortie dans dist/
 Sans `APT_GPG_KEY_ID`, le dépôt généré n'est pas signé (suffisant pour
 inspecter les paquets, pas pour `apt`).
 
-## CI (`.github/workflows/ci.yml`)
+## CI
+
+`.github/workflows/ci.yml` : tests, à chaque push sur `main` et sur les pull requests.
+Rien n'est publié.
 
 - `shell` : ShellCheck sur `scripts/` et les scripts des outils.
 - `go` : `go vet` et `go test` pour chaque outil Go (détecté via `nfpm.yaml` + `go.mod`), gofmt en avertissement.
-- `package` : construction des `.deb` et du dépôt APT, puis test avec un vrai
-  `apt` sur le runner (`pvetools setup`, `list`).
-- `deploy` : publication sur GitHub Pages, sur `main` uniquement et seulement
-  si le dépôt est signé avec la vraie clé.
+- `package` : construction des `.deb` et du dépôt APT avec une clé jetable, puis
+  test avec un vrai `apt` sur le runner (`scripts/smoke-test.sh`).
+
+`.github/workflows/deploy.yml` : publication, **lancée à la main** depuis
+Actions > Deploy > Run workflow. Relance les tests, construit le dépôt signé
+avec `APT_GPG_PRIVATE_KEY`, le teste, puis le publie sur GitHub Pages.
+Pour livrer une nouvelle version d'un outil : changer `version` dans son
+`nfpm.yaml`, pousser sur `main`, puis lancer Deploy.
 
 ## Configuration du dépôt GitHub (une fois)
 
@@ -60,4 +67,4 @@ inspecter les paquets, pas pour `apt`).
   gpg --armor --export-secret-keys "ProxmoxTool APT"   # à coller dans le secret
   ```
 
-  Sans ce secret, la CI teste avec une clé jetable et ne publie rien.
+  Sans ce secret, le workflow Deploy échoue ; la CI de test n'en a pas besoin.

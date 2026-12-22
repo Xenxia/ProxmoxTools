@@ -1,0 +1,70 @@
+name: Deploy
+
+# Publication du dépôt APT sur GitHub Pages, lancée à la main :
+# Actions > Deploy > Run workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NFPM_VERSION: v2.49.2
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Install nfpm and apt-utils
+        run: |
+          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@${NFPM_VERSION}"
+          sudo apt-get install -y -q apt-utils
+      - name: Import signing key
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APT_GPG_PRIVATE_KEY" ]; then
+            echo "::error::secret APT_GPG_PRIVATE_KEY manquant (voir docs/DEVELOPMENT.md)"
+            exit 1
+          fi
+          # gpg sort en code 2 sur un simple avertissement d'armure (secret
+          # collé avec des \r ou une ligne en trop) alors que la clé est
+          # importée : on vérifie la présence de la clé plutôt que le code.
+          printf '%s\n' "$APT_GPG_PRIVATE_KEY" | tr -d '\r' | gpg --batch --import || true
+          if ! grep -q '^sec' < <(gpg --list-secret-keys --with-colons); then
+            echo "::error::APT_GPG_PRIVATE_KEY ne contient pas de clé privée GPG valide"
+            exit 1
+          fi
+          echo "APT_GPG_KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
+      - name: Build packages and APT repository
+        run: scripts/build-packages.sh "$RUNNER_TEMP/site"
+      - name: Smoke test with apt
+        run: scripts/smoke-test.sh "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,10 +1,12 @@
 name: CI
 
+# Tests uniquement : rien n'est publié ici (voir deploy.yml, lancé à la main).
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -60,14 +62,12 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
-  # Construit les .deb et le dépôt APT, puis le teste avec apt sur le runner.
-  # Sur main, le dépôt part sur GitHub Pages.
+  # Construit les .deb et le dépôt APT avec une clé jetable, puis le teste
+  # avec apt sur le runner.
   package:
     needs: [shell, go]
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
-    outputs:
-      signed: ${{ steps.key.outputs.signed }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -78,60 +78,11 @@ jobs:
         run: |
           go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@${NFPM_VERSION}"
           sudo apt-get install -y -q apt-utils
-      - name: Import signing key
-        id: key
-        env:
-          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+      - name: Throwaway signing key
         run: |
-          if [ -n "$APT_GPG_PRIVATE_KEY" ]; then
-            # gpg sort en code 2 sur un simple avertissement d'armure (secret
-            # collé avec des \r ou une ligne en trop) alors que la clé est
-            # importée : on vérifie la présence de la clé plutôt que le code.
-            printf '%s\n' "$APT_GPG_PRIVATE_KEY" | tr -d '\r' | gpg --batch --import || true
-            if ! grep -q '^sec' < <(gpg --list-secret-keys --with-colons); then
-              echo "::error::APT_GPG_PRIVATE_KEY ne contient pas de clé privée GPG valide"
-              exit 1
-            fi
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          else
-            # Sans le secret : on construit et teste quand même avec une clé
-            # jetable, mais rien n'est publié sur GitHub Pages.
-            echo "::warning::secret APT_GPG_PRIVATE_KEY absent : dépôt testé avec une clé jetable, pas de publication (voir docs/DEVELOPMENT.md)"
-            gpg --batch --passphrase '' --quick-gen-key "ProxmoxTool CI test <ci@example.invalid>" ed25519 sign never
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-          fi
+          gpg --batch --passphrase '' --quick-gen-key "ProxmoxTool CI test <ci@example.invalid>" ed25519 sign never
           echo "APT_GPG_KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
       - name: Build packages and APT repository
         run: scripts/build-packages.sh "$RUNNER_TEMP/site"
       - name: Smoke test with apt
-        run: |
-          cd "$RUNNER_TEMP/site"
-          python3 -m http.server 8765 >/dev/null 2>&1 &
-          sleep 1
-          # sudo ne transmet pas l'environnement (sudo -E est ignoré par
-          # sudo-rs) : PT_APT_URL est passé explicitement via env.
-          sudo env PT_APT_URL=http://127.0.0.1:8765 NO_COLOR=1 bash pvetools.sh setup
-          pvetools --version
-          sudo env NO_COLOR=1 pvetools list | tee list.txt
-          grep -q 'pvetools - v' list.txt
-      - uses: actions/upload-pages-artifact@v5
-        if: steps.key.outputs.signed == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        with:
-          path: ${{ runner.temp }}/site
-
-  deploy:
-    needs: package
-    if: needs.package.outputs.signed == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+        run: scripts/smoke-test.sh "$RUNNER_TEMP/site"
