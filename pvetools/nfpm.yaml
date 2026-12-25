@@ -11,8 +11,8 @@ maintainer: Xenxia <xenxia.dev+github@proton.me>
 homepage: https://github.com/Xenxia/ProxmoxTools
 license: MIT
 description: |
-  Installe et met à jour les outils ProxmoxTool
-  Menu et commandes autour d'apt pour le dépôt APT de ProxmoxTool.
+  Installe et met à jour les outils ProxmoxTools
+  Menu et commandes autour d'apt pour le dépôt APT de ProxmoxTools.
 
 depends:
   - apt

@@ -30,8 +30,8 @@ PT_APT_URL="${PT_APT_URL:-https://xenxia.github.io/ProxmoxTools}"
 PT_APT_URL="${PT_APT_URL%/}"
 PT_SUITE="stable"
 PT_ORIGIN="ProxmoxTools"
-PT_KEYRING="/etc/apt/keyrings/proxmoxtool.gpg"
-PT_SOURCES="/etc/apt/sources.list.d/proxmoxtool.sources"
+PT_KEYRING="/etc/apt/keyrings/proxmoxtools.gpg"
+PT_SOURCES="/etc/apt/sources.list.d/proxmoxtools.sources"
 
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
 	RESET=$'\e[0m' DIM=$'\e[2m' BOLD=$'\e[1m'
@@ -62,7 +62,7 @@ require_root() {
 repo_configured() { [[ -f "$PT_SOURCES" && -f "$PT_KEYRING" ]]; }
 
 require_repo() {
-	repo_configured || die "ProxmoxTool repository not configured: run \"pvetools setup\""
+	repo_configured || die "ProxmoxTools repository not configured: run \"pvetools setup\""
 }
 
 fetch() {
@@ -81,7 +81,7 @@ apt_refresh() {
 		-o Dir::Etc::sourcelist="$PT_SOURCES" \
 		-o Dir::Etc::sourceparts="-" \
 		-o APT::Get::List-Cleanup="0" ||
-		die "apt-get update failed for the ProxmoxTool repository ($PT_SOURCES)"
+		die "apt-get update failed for the ProxmoxTools repository ($PT_SOURCES)"
 }
 
 ###############################################################################
@@ -119,7 +119,7 @@ EOF
 	for legacy in /usr/local/bin/vm /usr/local/bin/setup-update; do
 		[[ -e "$legacy" ]] && echo "${YELLOW}warning:${RESET} $legacy (old install) shadows the packaged version; remove it"
 	done
-	echo "${GREEN}✓${RESET} ProxmoxTool repository configured"
+	echo "${GREEN}✓${RESET} ProxmoxTools repository configured"
 }
 
 cmd_remove_repo() {
@@ -340,7 +340,7 @@ cmd_menu() {
 	[[ -t 0 ]] || die "no terminal: use list, install, update or uninstall"
 	require_root
 	if ! repo_configured; then
-		read -r -p "The ProxmoxTool repository is not configured. Add it? [Y/n] " answer || exit 0
+		read -r -p "The ProxmoxTools repository is not configured. Add it? [Y/n] " answer || exit 0
 		[[ "$answer" =~ ^[nN] ]] && exit 0
 		cmd_setup
 		pause
@@ -349,7 +349,7 @@ cmd_menu() {
 	while :; do
 		load_packages
 		clear
-		echo "${ORANGE}-={ ProxmoxTool }=-${RESET}"
+		echo "${ORANGE}-={ ProxmoxTools }=-${RESET}"
 		echo
 		n=${#P_NAME[@]}
 		for i in "${!P_NAME[@]}"; do
@@ -379,7 +379,7 @@ cmd_menu() {
 
 usage() {
 	cat <<'EOF'
-pvetools: install and update the ProxmoxTool tools with apt.
+pvetools: install and update the ProxmoxTools tools with apt.
 
   pvetools                     interactive menu
   pvetools setup               add the APT repository and install pvetools

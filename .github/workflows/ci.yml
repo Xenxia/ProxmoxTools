@@ -80,7 +80,7 @@ jobs:
           sudo apt-get install -y -q apt-utils
       - name: Throwaway signing key
         run: |
-          gpg --batch --passphrase '' --quick-gen-key "ProxmoxTool CI test <ci@example.invalid>" ed25519 sign never
+          gpg --batch --passphrase '' --quick-gen-key "ProxmoxTools CI test <ci@example.invalid>" ed25519 sign never
           echo "APT_GPG_KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
       - name: Build packages and APT repository
         run: scripts/build-packages.sh "$RUNNER_TEMP/site"

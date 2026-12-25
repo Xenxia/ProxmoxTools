@@ -1,7 +1,6 @@
 <div align="center">
 
-
-# ProxmoxTools
+<img src="https://github.com/Xenxia/ProxmoxTools/blob/main/img/banner.png?raw=true" alt="ProxmoxTools" />
 
 </div>
 
@@ -38,8 +37,8 @@ pvetools install vm-cli
 pvetools update     # update every installed tool
 ```
 
-`setup` adds the repository key (`/etc/apt/keyrings/proxmoxtool.gpg`) and the
-source (`/etc/apt/sources.list.d/proxmoxtool.sources`), then installs the
+`setup` adds the repository key (`/etc/apt/keyrings/proxmoxtools.gpg`) and the
+source (`/etc/apt/sources.list.d/proxmoxtools.sources`), then installs the
 `pvetools` package itself. After that plain `apt` works too
 (`apt install vm-cli`, `apt upgrade`).
 

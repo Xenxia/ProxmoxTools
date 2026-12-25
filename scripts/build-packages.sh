@@ -122,13 +122,13 @@ for arch in $ARCHES; do
 done
 
 apt-ftparchive \
-	-o APT::FTPArchive::Release::Origin=ProxmoxTool \
-	-o APT::FTPArchive::Release::Label=ProxmoxTool \
+	-o APT::FTPArchive::Release::Origin=ProxmoxTools \
+	-o APT::FTPArchive::Release::Label=ProxmoxTools \
 	-o APT::FTPArchive::Release::Suite="$SUITE" \
 	-o APT::FTPArchive::Release::Codename="$SUITE" \
 	-o APT::FTPArchive::Release::Architectures="$ARCHES" \
 	-o APT::FTPArchive::Release::Components="$COMPONENT" \
-	-o APT::FTPArchive::Release::Description="Outils ProxmoxTool" \
+	-o APT::FTPArchive::Release::Description="Outils ProxmoxTools" \
 	release "dists/$SUITE" >"$OUT/Release.tmp"
 mv "$OUT/Release.tmp" "dists/$SUITE/Release"
 
