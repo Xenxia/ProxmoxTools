@@ -7,6 +7,7 @@ import (
 	"github.com/urfave/cli/v2"
 
 	"vm-cli/internal/pve"
+	"vm-cli/internal/selector"
 	"vm-cli/internal/ui"
 )
 
@@ -23,6 +24,9 @@ func powerCommand(name, usage string, flags []cli.Flag, action func(*cli.Context
 			&cli.IntFlag{Name: "parallel", Aliases: []string{"p"}, Value: 0, Usage: "how many guests at a time (0 = all)"},
 		),
 		Action: func(ctx *cli.Context) error {
+			if ctx.Bool("atboot") && !selector.IsAll(ctx.Args().Slice()) {
+				return cli.Exit("--atboot only works with all: vm "+name+" all --atboot", 2)
+			}
 			c, gs, err := selectGuests(ctx)
 			if err != nil {
 				return err
@@ -35,13 +39,25 @@ func powerCommand(name, usage string, flags []cli.Flag, action func(*cli.Context
 	}
 }
 
-var cmdStart = powerCommand("start", "start VMs or containers", nil,
+var cmdStart = powerCommand("start", "start VMs or containers",
+	[]cli.Flag{
+		&cli.BoolFlag{Name: "atboot", Usage: "with all: only the guests whose \"Start at boot\" option (onboot) is on"},
+	},
 	func(ctx *cli.Context, c *pve.Client, g pve.Guest) ui.Result {
 		if g.IsTemplate() {
 			return ui.Skip("is a template")
 		}
 		if g.Running() {
 			return ui.Skip("already running")
+		}
+		if ctx.Bool("atboot") {
+			on, err := c.OnBoot(ctx.Context, g)
+			if err != nil {
+				return ui.Fail(err)
+			}
+			if !on {
+				return ui.Skip("start at boot is off")
+			}
 		}
 		return runTask(c, 2*time.Minute, "started", func(cx context.Context) (string, error) {
 			return c.Start(cx, g)

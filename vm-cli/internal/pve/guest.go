@@ -77,6 +77,18 @@ func (c *Client) Status(ctx context.Context, g Guest) (string, error) {
 	return st.Status, err
 }
 
+// OnBoot reports whether the "Start at boot" option of a guest is on.
+// Proxmox leaves the key out of the configuration when it was never set.
+func (c *Client) OnBoot(ctx context.Context, g Guest) (bool, error) {
+	var cfg struct {
+		OnBoot flexInt `json:"onboot"`
+	}
+	if err := c.get(ctx, g.path()+"/config", nil, &cfg); err != nil {
+		return false, fmt.Errorf("read start at boot: %w", err)
+	}
+	return cfg.OnBoot == 1, nil
+}
+
 // Start starts a guest and returns the task id.
 func (c *Client) Start(ctx context.Context, g Guest) (string, error) {
 	return c.task(ctx, "POST", g.path()+"/status/start", nil)

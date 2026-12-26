@@ -15,6 +15,7 @@
 | `vm config add <vmid> <device>=<value>...` | Add a disk, network card, ... on the first free number: `scsi=local-lvm:32` |
 | `vm config delete <vmid> <key>... [--yes]` | Remove parameters or devices; deleting `unusedN` erases the disk |
 | `vm start <vmid>...` | Start |
+| `vm start all --atboot` | Start only the guests whose "Start at boot" option (`onboot`) is on |
 | `vm stop <vmid>... [--force] [--kill] [--timeout 3m]` | Clean shutdown; `--force` kills after the timeout, `--kill` stops at once |
 | `vm reboot <vmid>...` | Reboot running guests |
 | `vm clone <vmid> [newid] [--name] [--full] [--storage] [--target] ...` | Clone; without `newid` the next free VMID is used |

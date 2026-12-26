@@ -153,7 +153,7 @@ func (p *Progress) render(l *line, color bool) string {
 	case OK:
 		icon, c = "✔", Green
 	case Skipped:
-		icon, c = ">", Magenta
+		icon, c = "≫", Magenta
 	case Warning:
 		icon, c = "!", Yellow
 	case Failed:

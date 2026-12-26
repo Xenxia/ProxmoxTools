@@ -1,6 +1,6 @@
 # vm-cli — spécification fonctionnelle
 
-> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v3.2.0
+> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v3.3.0
 
 ## Objectif
 
@@ -34,6 +34,7 @@ Les options peuvent être placées avant ou après les VMID (`vm destroy 101 --y
 | `vm config add <vmid> <périphérique>=<valeur>...` | Ajoute un disque, une carte réseau ou un autre périphérique |
 | `vm config delete <vmid> <clé>...` (alias `rm`) | Retire des paramètres ou des périphériques |
 | `vm start <sélecteur>` | Démarre les invités arrêtés |
+| `vm start all --atboot` | Démarre seulement les invités dont l'option « Start at boot » est activée |
 | `vm stop <sélecteur>` | Arrêt propre (`shutdown`) ; `--force` tue après le délai, `--kill` arrête tout de suite |
 | `vm reboot <sélecteur>` | Redémarre les invités en marche |
 | `vm clone <vmid> [newid]` | Clone un invité |
@@ -96,6 +97,13 @@ Un seul invité à la fois. Les paramètres sont ceux de `qm.conf(5)` et `pct.co
 4. Chaque ligne attend la fin de la tâche Proxmox.
 
 Options : `stop --force, -f` (`forceStop=1`), `stop --kill, -k` (`status/stop`), `stop|reboot --timeout <durée>` (défaut `3m`).
+
+`start all --atboot` ne démarre que les invités dont l'option « Start at boot » (`onboot`) est activée :
+
+- refusé sans `all` (erreur d'usage) ;
+- l'option est lue dans la configuration de chaque invité arrêté ; les autres invités sont ignorés avec un message ;
+- une configuration illisible met l'invité en échec sans le démarrer, les autres continuent ;
+- l'ordre et les délais de démarrage (`startup`) ne sont pas appliqués.
 
 ### `vm clone <vmid> [newid]`
 

@@ -22,6 +22,8 @@ type fakePVE struct {
 	forms map[string]string // last body per path
 	// badConfig is a VMID whose config cannot be read.
 	badConfig string
+	// stopped lists extra stopped VMs, with their onboot value (nil = not set).
+	stopped map[int]any
 	// backupConfig is the configuration saved in every backup.
 	backupConfig string
 }
@@ -54,11 +56,15 @@ func (f *fakePVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{"storage": "local-lvm", "node": "pve1", "plugintype": "lvmthin", "content": "images,rootdir", "shared": 0, "status": "available", "disk": 10 << 30, "maxdisk": 200 << 30},
 		})
 	case path == "/cluster/resources":
-		data([]map[string]any{
+		guests := []map[string]any{
 			{"vmid": 100, "name": "web", "node": "pve1", "type": "qemu", "status": "running", "uptime": 3700, "cpu": 0.05, "maxcpu": 2, "mem": 1 << 30, "maxmem": 2 << 30, "pool": "prod"},
 			{"vmid": 101, "name": "db", "node": "pve1", "type": "lxc", "status": "stopped", "maxcpu": 1, "maxmem": 512 << 20, "pool": "prod"},
 			{"vmid": 1000, "name": "tpl", "node": "pve1", "type": "qemu", "status": "stopped", "template": 1},
-		})
+		}
+		for id := range f.stopped {
+			guests = append(guests, map[string]any{"vmid": id, "name": fmt.Sprintf("vm%d", id), "node": "pve1", "type": "qemu", "status": "stopped"})
+		}
+		data(guests)
 	case path == "/nodes/pve1/storage":
 		data([]map[string]any{
 			{"storage": "local", "type": "dir", "content": "iso,backup", "active": 1, "enabled": 1},
@@ -97,7 +103,13 @@ func (f *fakePVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(path, "/pending"):
 		data([]map[string]any{{"key": "cores", "value": 2, "pending": 4}, {"key": "net0", "value": "x", "delete": 1}, {"key": "name", "value": "web"}})
 	case strings.HasSuffix(path, "/config"):
-		data(map[string]any{"name": "web", "cores": 2, "memory": 2048, "net0": "virtio=AA:BB,bridge=vmbr0", "scsi0": "local-lvm:vm-100-disk-0,size=32G", "digest": "abc"})
+		cfg := map[string]any{"name": "web", "cores": 2, "memory": 2048, "net0": "virtio=AA:BB,bridge=vmbr0", "scsi0": "local-lvm:vm-100-disk-0,size=32G", "digest": "abc"}
+		for id, onboot := range f.stopped {
+			if onboot != nil && strings.HasSuffix(path, fmt.Sprintf("/%d/config", id)) {
+				cfg["onboot"] = onboot
+			}
+		}
+		data(cfg)
 	case strings.Contains(path, "/tasks/") && strings.HasSuffix(path, "/status"):
 		data(map[string]any{"status": "stopped", "exitstatus": "OK"})
 	case r.Method == "POST" || r.Method == "DELETE":
@@ -180,6 +192,49 @@ func TestPowerCommands(t *testing.T) {
 	_, code = run(t, f, srv, "stop", "999")
 	if code != 2 {
 		t.Errorf("unknown vmid should exit 2, got %d", code)
+	}
+}
+
+func TestStartAtBoot(t *testing.T) {
+	f, srv := newFake(t)
+	f.stopped = map[int]any{201: 1, 202: 0, 203: nil, 204: "1"}
+	started := func(id int) bool {
+		return contains(f.calls, fmt.Sprintf("POST /nodes/pve1/qemu/%d/status/start", id))
+	}
+
+	out, code := run(t, f, srv, "start", "all", "--atboot")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	for id, want := range map[int]bool{100: false, 201: true, 202: false, 203: false, 204: true, 1000: false} {
+		if started(id) != want {
+			t.Errorf("%d started = %v, want %v", id, !want, want)
+		}
+	}
+	if contains(f.calls, "POST /nodes/pve1/lxc/101/status/start") {
+		t.Error("101 has no onboot and should not start")
+	}
+	if !strings.Contains(out, "VM vm202:202 : start at boot is off") {
+		t.Errorf("skip message missing:\n%s", out)
+	}
+
+	// Without all, nothing is even listed.
+	f.calls = nil
+	if _, code := run(t, f, srv, "start", "201", "--atboot"); code != 2 || len(f.calls) != 0 {
+		t.Errorf("--atboot without all: exit %d, calls %v", code, f.calls)
+	}
+
+	// An unreadable config fails its guest only.
+	f.calls, f.badConfig = nil, "201"
+	out, code = run(t, f, srv, "start", "all", "--atboot")
+	if code != 1 || started(201) || !started(204) || !strings.Contains(out, "read start at boot") {
+		t.Errorf("unreadable config: exit %d, calls %v:\n%s", code, f.calls, out)
+	}
+
+	// Without --atboot, all still starts everything.
+	f.calls, f.badConfig = nil, ""
+	if _, code := run(t, f, srv, "start", "all"); code != 0 || !started(202) || !started(203) {
+		t.Errorf("start all: exit %d, calls %v", code, f.calls)
 	}
 }
 
