@@ -22,6 +22,8 @@ type fakePVE struct {
 	forms map[string]string // last body per path
 	// badConfig is a VMID whose config cannot be read.
 	badConfig string
+	// backupConfig is the configuration saved in every backup.
+	backupConfig string
 }
 
 const testUPID = "UPID:pve1:0001:0002:0003:task:100:root@pam:"
@@ -57,6 +59,19 @@ func (f *fakePVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{"vmid": 101, "name": "db", "node": "pve1", "type": "lxc", "status": "stopped", "maxcpu": 1, "maxmem": 512 << 20, "pool": "prod"},
 			{"vmid": 1000, "name": "tpl", "node": "pve1", "type": "qemu", "status": "stopped", "template": 1},
 		})
+	case path == "/nodes/pve1/storage":
+		data([]map[string]any{
+			{"storage": "local", "type": "dir", "content": "iso,backup", "active": 1, "enabled": 1},
+			{"storage": "local-lvm", "type": "lvmthin", "content": "images,rootdir", "active": 1, "enabled": 1, "avail": 190 << 30, "total": 200 << 30},
+			{"storage": "vms", "type": "zfspool", "content": "vm-vol", "active": 1, "enabled": 1},
+			{"storage": "down", "type": "nfs", "content": "images,rootdir", "active": 0, "enabled": 1},
+		})
+	case path == "/nodes/pve1/vzdump/extractconfig":
+		if f.backupConfig == "" {
+			http.Error(w, "no config", http.StatusInternalServerError)
+			return
+		}
+		data(f.backupConfig)
 	case path == "/nodes/pve1/storage/local/content":
 		all := []map[string]any{
 			{"volid": "local:backup/vzdump-qemu-100-2026_01_01-02_00_00.vma.zst", "vmid": 100, "subtype": "qemu", "format": "vma.zst", "size": 1 << 30, "ctime": 1767232800},
@@ -107,7 +122,7 @@ func run(t *testing.T, f *fakePVE, srv *httptest.Server, args ...string) (string
 }
 
 func newFake(t *testing.T) (*fakePVE, *httptest.Server) {
-	f := &fakePVE{forms: map[string]string{}}
+	f := &fakePVE{forms: map[string]string{}, backupConfig: "rootfs: local-lvm:vm-101-disk-0,size=8G\nscsi0: local-lvm:vm-100-disk-0,size=32G\n"}
 	srv := httptest.NewTLSServer(f)
 	t.Cleanup(srv.Close)
 	return f, srv

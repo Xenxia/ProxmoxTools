@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // RestoreOptions are the options of qmrestore and 'pct restore'. Empty fields
@@ -125,4 +126,74 @@ func RestoreCommand(o RestoreOptions) ([]string, error) {
 		args = append(args, "--"+k, p.Get(k))
 	}
 	return args, nil
+}
+
+// NodeStorage is a storage as seen by one node, with its live state.
+type NodeStorage struct {
+	Storage string  `json:"storage"`
+	Type    string  `json:"type"`
+	Content string  `json:"content"`
+	Active  flexInt `json:"active"`
+	Enabled flexInt `json:"enabled"`
+	Avail   int64   `json:"avail"`
+	Total   int64   `json:"total"`
+}
+
+// Usable reports whether the node can reach the storage now.
+func (s NodeStorage) Usable() bool { return s.Enabled != 0 && s.Active != 0 }
+
+// Accepts reports whether the disks of a guest of this type can be created on
+// the storage. vm-vol and ct-vol are the narrower types of recent versions.
+func (s NodeStorage) Accepts(t GuestType) bool {
+	generic, precise := "images", "vm-vol"
+	if t == LXC {
+		generic, precise = "rootdir", "ct-vol"
+	}
+	for _, c := range strings.Split(s.Content, ",") {
+		if c == generic || c == precise {
+			return true
+		}
+	}
+	return false
+}
+
+// NodeStorages lists the storages of a node, sorted by name.
+func (c *Client) NodeStorages(ctx context.Context, node string) ([]NodeStorage, error) {
+	var ss []NodeStorage
+	if err := c.get(ctx, "/nodes/"+node+"/storage", nil, &ss); err != nil {
+		return nil, err
+	}
+	sort.Slice(ss, func(i, j int) bool { return ss[i].Storage < ss[j].Storage })
+	return ss, nil
+}
+
+// ArchiveDisks lists the disks a backup restores, with their original storage.
+func (c *Client) ArchiveDisks(ctx context.Context, node, archive string) ([]Disk, error) {
+	var raw string
+	if err := c.get(ctx, "/nodes/"+node+"/vzdump/extractconfig", url.Values{"volume": {archive}}, &raw); err != nil {
+		return nil, err
+	}
+	return Disks(parseGuestConfig(raw)), nil
+}
+
+// parseGuestConfig reads the current section of a qm.conf or pct.conf file,
+// without the disks that vzdump leaves out of a VM backup (backup=0).
+func parseGuestConfig(raw string) map[string]any {
+	cfg := map[string]any{}
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			break // snapshots and pending changes
+		}
+		k, v, ok := strings.Cut(line, ":")
+		if !ok || strings.HasPrefix(line, "#") {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		if !strings.HasPrefix(k, "mp") && strings.Contains(v+",", ",backup=0,") {
+			continue
+		}
+		cfg[k] = v
+	}
+	return cfg
 }

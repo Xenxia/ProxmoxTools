@@ -81,7 +81,7 @@ func TestRestore(t *testing.T) {
 		want url.Values
 	}{
 		{"latest over the existing CT", []string{"101", "--force"}, lxc,
-			url.Values{"vmid": {"101"}, "ostemplate": {ctBak}, "restore": {"1"}, "force": {"1"}}},
+			url.Values{"vmid": {"101"}, "ostemplate": {ctBak}, "restore": {"1"}, "force": {"1"}, "storage": {"local-lvm"}}},
 		{"latest of another guest, changed", []string{"120", "--from", "web", "name=web-test", "memory=2048", "--unique", "--start", "-s", "local-lvm", "--bwlimit", "0"}, qemu,
 			url.Values{"vmid": {"120"}, "archive": {newVM}, "unique": {"1"}, "start": {"1"}, "storage": {"local-lvm"}, "bwlimit": {"0"}, "name": {"web-test"}, "memory": {"2048"}}},
 		{"deleted guest", []string{"900", "--pool", "prod", "--ha-managed", "--live-restore"}, qemu,
@@ -134,6 +134,67 @@ func TestRestoreRefused(t *testing.T) {
 	for _, c := range f.calls {
 		if !strings.HasPrefix(c, "GET ") {
 			t.Errorf("a refused restore must change nothing: %s", c)
+		}
+	}
+}
+
+func TestRestoreStorage(t *testing.T) {
+	const vmDisk, ctDisk = "scsi0: %s:vm-100-disk-0,size=32G\n", "rootfs: %s:vm-101-disk-0,size=8G\n"
+	on := func(line, storage string) string { return strings.Replace(line, "%s", storage, 1) }
+	cases := []struct {
+		name, config string
+		args         []string
+		code         int
+		storage      string // sent to Proxmox
+		shown        string
+	}{
+		{"VM on its original storage", on(vmDisk, "vms"), []string{"120", oldVM}, 0, "", "storage vms (original)"},
+		{"CT on its original storage", on(ctDisk, "local-lvm"), []string{"121", ctBak}, 0, "local-lvm", "storage local-lvm (original)"},
+		{"VM, storage gone, two possible", on(vmDisk, "old"), []string{"120", oldVM}, 2, "", ""},
+		{"CT, storage without rootdir, one possible", on(ctDisk, "vms"), []string{"121", ctBak}, 0, "local-lvm", "storage local-lvm,"},
+		{"storage not available", on(vmDisk, "down"), []string{"120", oldVM}, 2, "", ""},
+		{"unreadable backup config", "", []string{"121", ctBak}, 0, "local-lvm", "storage local-lvm,"},
+		{"VM without disk", "memory: 512\n", []string{"120", oldVM}, 0, "", "no disk"},
+		{"given", on(vmDisk, "old"), []string{"120", oldVM, "-s", "vms"}, 0, "vms", "storage vms,"},
+		{"given, wrong content", on(vmDisk, "vms"), []string{"120", oldVM, "-s", "local"}, 2, "", ""},
+		{"given, VM only", on(ctDisk, "local-lvm"), []string{"121", ctBak, "-s", "vms"}, 2, "", ""},
+		{"given, unknown", on(vmDisk, "vms"), []string{"120", oldVM, "-s", "nope"}, 2, "", ""},
+		{"rootfs names the storage", on(ctDisk, "old"), []string{"121", ctBak, "rootfs=local-lvm:8", "mp0=/srv,mp=/data"}, 0, "", "storage local-lvm,"},
+		{"rootfs on a wrong storage", on(ctDisk, "local-lvm"), []string{"121", ctBak, "rootfs=local:8"}, 2, "", ""},
+		{"rootfs size alone", on(ctDisk, "local-lvm"), []string{"121", ctBak, "rootfs=8"}, 0, "local-lvm", "storage local-lvm (original)"},
+	}
+	for _, tc := range cases {
+		f, srv := newFake(t)
+		f.backupConfig = tc.config
+		out, code := run(t, f, srv, append([]string{"restore"}, tc.args...)...)
+		if code != tc.code {
+			t.Errorf("%s: exit %d want %d: %s", tc.name, code, tc.code, out)
+			continue
+		}
+		call := "POST /nodes/pve1/qemu"
+		if tc.args[0] == "121" {
+			call = "POST /nodes/pve1/lxc"
+		}
+		if code != 0 {
+			if contains(f.calls, call) {
+				t.Errorf("%s: must not restore", tc.name)
+			}
+			continue
+		}
+		if got := form(t, f, call).Get("storage"); got != tc.storage {
+			t.Errorf("%s: storage %q want %q", tc.name, got, tc.storage)
+		}
+		if !strings.Contains(out, tc.shown) {
+			t.Errorf("%s: output misses %q: %s", tc.name, tc.shown, out)
+		}
+	}
+}
+
+func TestPickStorage(t *testing.T) {
+	list := []pve.NodeStorage{{Storage: "local-lvm"}, {Storage: "nas"}}
+	for in, want := range map[string]string{"1": "local-lvm", "2": "nas", "nas": "nas", "0": "", "3": "", "x": ""} {
+		if got := pickStorage(list, in); got != want {
+			t.Errorf("%q: got %q want %q", in, got, want)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 # vm-cli — spécification fonctionnelle
 
-> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v3.1.0
+> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v3.2.0
 
 ## Objectif
 
@@ -126,12 +126,18 @@ Regroupe `qmrestore` et `pct restore`. Le type est déduit de la sauvegarde.
 - `[sauvegarde]` : un volume donné par `vm restore ls`, son nom de fichier, un chemin absolu sur le nœud, ou `-` pour l'entrée standard. Sans elle, la plus récente de `<vmid>`, ou de `--from <vmid>`.
 - Invité existant : refusé s'il est en marche ou d'un autre type ; sinon il faut retaper le VMID, ou `--force` (obligatoire sans terminal). Ses disques actuels sont perdus.
 - Nœud : celui de l'invité existant ; sinon `--node`, le nœud local s'il lit la sauvegarde, ou le premier qui la lit.
+- Stockage : il doit être actif sur le nœud et accepter les disques du type d'invité (contenu `images` ou `vm-vol` pour une VM, `rootdir` ou `ct-vol` pour un CT), sinon rien n'est lancé.
+  - Avec `--storage`, un stockage incompatible est une erreur qui liste ceux qui conviennent.
+  - Sans `--storage`, le stockage d'origine est lu dans la sauvegarde (`extractconfig`). Pour un CT, c'est celui de `rootfs`, et il reçoit tous les disques.
+  - S'il ne convient pas ou n'est pas lisible, `vm` demande lequel utiliser, avec l'espace libre de chacun. Le seul possible est pris d'office. Sans terminal, `--storage` est obligatoire s'il y en a plusieurs.
+  - VM lue sur l'entrée standard sans `--storage` : pas de vérification, la sauvegarde n'est pas lisible à l'avance.
+- Le stockage choisi est affiché dans la confirmation et sur la ligne de progression.
 - `<clé>=<valeur>` remplace un paramètre de la configuration sauvegardée (mêmes clés que `vm config set`). Les disques d'une VM ne sont pas remplaçables. Pour un CT, `rootfs=` et `mpN=` le sont (`rootfs` est alors obligatoire), ainsi que `unprivileged=`.
 - Entrée standard : l'API ne la lit pas, `vm` lance donc `qmrestore` ou `pct` sur le nœud local. `--type` est obligatoire, `rootfs=` aussi pour un CT, et la configuration d'une VM n'est pas modifiable.
 
 | Option | VM | CT | Rôle |
 |---|---|---|---|
-| `--storage, -s` | oui | oui | Stockage des disques (défaut Proxmox : celui d'origine pour une VM, `local` pour un CT) |
+| `--storage, -s` | oui | oui | Stockage des disques (défaut : celui d'origine) |
 | `--force, -f` (alias `--yes, -y`) | oui | oui | Écrase l'invité existant sans demander |
 | `--unique, -u` | oui | oui | Nouvelles adresses MAC |
 | `--start` | oui | oui | Démarre après la restauration |

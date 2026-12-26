@@ -34,7 +34,7 @@ var cmdRestore = &cli.Command{
 	Subcommands: []*cli.Command{newArchiveList("restore")},
 	Flags: []cli.Flag{
 		&cli.StringFlag{Name: "from", Usage: "use the latest backup of this `vmid` instead"},
-		&cli.StringFlag{Name: "storage", Aliases: []string{"s"}, Usage: "storage for the restored disks (default: the original one for a VM, local for a CT)"},
+		&cli.StringFlag{Name: "storage", Aliases: []string{"s"}, Usage: "storage for the restored disks (default: the original one; asks when it cannot be used)"},
 		&cli.StringFlag{Name: "node", Aliases: []string{"n"}, Usage: "node for a new guest"},
 		&cli.StringFlag{Name: "type", Usage: "vm or ct, when the name of the backup does not tell"},
 		&cli.BoolFlag{Name: "force", Aliases: []string{"f", "yes", "y"}, Usage: "overwrite an existing guest without asking"},
@@ -213,15 +213,19 @@ func restore(ctx *cli.Context) error {
 		return cli.Exit(err.Error(), 2)
 	}
 
+	dest, err := restoreStorage(ctx, c, &o)
+	if err != nil {
+		return err
+	}
 	if target != nil && !ctx.Bool("force") {
-		if err := confirmRestore(*target, source); err != nil {
+		if err := confirmRestore(*target, source, dest); err != nil {
 			return err
 		}
 	}
 	if o.Archive == "-" {
 		return restoreStdin(o)
 	}
-	label := fmt.Sprintf("Restore %s %d on %s from %s", typ.Short(), vmid, node, source)
+	label := fmt.Sprintf("Restore %s %d on %s, storage %s, from %s", typ.Short(), vmid, node, dest, source)
 	failed := ui.Run([]pve.RestoreOptions{o}, 1, func(pve.RestoreOptions) string { return label }, func(o pve.RestoreOptions, _ func(string)) ui.Result {
 		return runTask(c, ctx.Duration("timeout"), "done", func(cx context.Context) (string, error) {
 			return c.Restore(cx, o)
@@ -354,13 +358,14 @@ func restoreOverrides(t pve.GuestType, args []string) (map[string]string, error)
 }
 
 // confirmRestore asks to type the VMID before overwriting a guest.
-func confirmRestore(g pve.Guest, source string) error {
+func confirmRestore(g pve.Guest, source, dest string) error {
 	if !ui.IsTTY(os.Stdin) {
 		return cli.Exit(fmt.Sprintf("%s exists and would be overwritten: add --force", g.Label()), 2)
 	}
 	fmt.Println()
 	fmt.Printf("  %s  %s  %s\n", ui.Paint(ui.Red, "will be overwritten:"), g.Label(), ui.Paint(ui.Gray, "on "+g.Node+", its current disks are lost"))
-	fmt.Printf("  %s  %s\n\n", ui.Paint(ui.Cyan, "with the backup:    "), source)
+	fmt.Printf("  %s  %s\n", ui.Paint(ui.Cyan, "with the backup:    "), source)
+	fmt.Printf("  %s  %s\n\n", ui.Paint(ui.Cyan, "restored on storage:"), dest)
 	id := strconv.Itoa(g.VMID)
 	if a := ui.Ask(os.Stdin, fmt.Sprintf("Type %s to overwrite %s: ", ui.Paint(ui.Bold, id), g.Name)); a != id {
 		return cli.Exit("cancelled, nothing was changed", 1)

@@ -20,7 +20,7 @@
 | `vm clone <vmid> [newid] [--name] [--full] [--storage] [--target] ...` | Clone; without `newid` the next free VMID is used |
 | `vm backup <vmid>... [--storage] [--mode snapshot] [--compress zstd] [--notes]` | vzdump; unset options keep `/etc/vzdump.conf` |
 | `vm backup ls [vmid...] [--storage] [--node] [--type vm] [--json]` (aliases `show`, `list`) | Available backups and the storage they are on; same as `vm restore ls` |
-| `vm restore <vmid> [backup] [--from id] [--storage] [--unique] [--start] ... [key=value...]` | qmrestore and `pct restore`; without `backup`, the latest one. Overwriting a guest asks to type its VMID, or `--force` |
+| `vm restore <vmid> [backup] [--from id] [--storage] [--unique] [--start] ... [key=value...]` | qmrestore and `pct restore`; without `backup`, the latest one. Asks for a storage when the original one cannot be used. Overwriting a guest asks to type its VMID, or `--force` |
 | `vm destroy <vmid>... [--purge] [--yes]` (aliases `delete`, `rm`) | Delete stopped guests, after typing each VMID; `all` is refused |
 | `vm console <vmid>` | `pct console` / `qm terminal`, on the guest's node only |
 

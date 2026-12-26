@@ -77,3 +77,11 @@ func (r *resources) Do(ctx context.Context, method, path string, p url.Values) (
 	}
 	return r.fake.Do(ctx, method, path, p)
 }
+
+func TestParseGuestConfig(t *testing.T) {
+	got := Disks(parseGuestConfig("#note: x\nscsi0: lvm:vm-1-disk-0,size=8G\nscsi1: nas:vm-1-disk-1,backup=0,size=8G\n" +
+		"ide2: local:iso/a.iso,media=cdrom,size=1G\n#qmdump#map:scsi0:drive-scsi0:lvm:raw:\n\n[snap]\nscsi0: old:vm-1-disk-0,size=8G\n"))
+	if want := []Disk{{"scsi0", "lvm", 8 << 30}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v want %+v", got, want)
+	}
+}
