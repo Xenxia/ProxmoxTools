@@ -53,6 +53,7 @@ func NewApp() *cli.App {
 			cmdReboot,
 			cmdClone,
 			cmdBackup,
+			cmdRestore,
 			cmdDestroy,
 			cmdConsole,
 		},

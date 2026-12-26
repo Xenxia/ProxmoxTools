@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -56,6 +57,20 @@ func (f *fakePVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{"vmid": 101, "name": "db", "node": "pve1", "type": "lxc", "status": "stopped", "maxcpu": 1, "maxmem": 512 << 20, "pool": "prod"},
 			{"vmid": 1000, "name": "tpl", "node": "pve1", "type": "qemu", "status": "stopped", "template": 1},
 		})
+	case path == "/nodes/pve1/storage/local/content":
+		all := []map[string]any{
+			{"volid": "local:backup/vzdump-qemu-100-2026_01_01-02_00_00.vma.zst", "vmid": 100, "subtype": "qemu", "format": "vma.zst", "size": 1 << 30, "ctime": 1767232800},
+			{"volid": "local:backup/vzdump-qemu-100-2026_01_02-02_00_00.vma.zst", "vmid": "100", "format": "vma.zst", "size": 2 << 30, "ctime": 1767319200, "protected": 1, "notes": "before upgrade"},
+			{"volid": "local:backup/vzdump-lxc-101-2026_01_01-03_00_00.tar.zst", "vmid": 101, "subtype": "lxc", "format": "tar.zst", "size": 1 << 20, "ctime": 1767236400},
+			{"volid": "local:backup/vzdump-qemu-900-2026_01_01-04_00_00.vma.zst", "vmid": 900, "subtype": "qemu", "format": "vma.zst", "size": 1 << 20, "ctime": 1767240000},
+		}
+		out := []map[string]any{}
+		for _, a := range all {
+			if id := r.URL.Query().Get("vmid"); id == "" || id == fmt.Sprint(a["vmid"]) {
+				out = append(out, a)
+			}
+		}
+		data(out)
 	case path == "/cluster/nextid":
 		data("102")
 	case f.badConfig != "" && strings.HasSuffix(path, "/"+f.badConfig+"/config"):

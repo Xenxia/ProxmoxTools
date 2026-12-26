@@ -95,6 +95,59 @@ func Select(args []string, guests []pve.Guest) ([]pve.Guest, error) {
 	return out, nil
 }
 
+// Matcher returns a filter on VMIDs for args. Unlike Select, a VMID does not
+// have to exist: a deleted guest can still have backups. single is the VMID
+// when args name only one, 0 otherwise.
+func Matcher(args []string, guests []pve.Guest) (match func(vmid int) bool, single int, err error) {
+	ids := map[int]bool{}
+	var ranges [][2]int
+	for _, tok := range Tokens(args) {
+		if strings.EqualFold(tok, "all") {
+			return func(int) bool { return true }, 0, nil
+		}
+		if lo, hi, ok, err := parseRange(tok); ok {
+			if err != nil {
+				return nil, 0, err
+			}
+			ranges = append(ranges, [2]int{lo, hi})
+			continue
+		}
+		if id, err := strconv.Atoi(tok); err == nil {
+			ids[id] = true
+			continue
+		}
+		found := false
+		for _, g := range guests {
+			if strings.EqualFold(g.Name, tok) {
+				ids[g.VMID] = true
+				found = true
+			}
+		}
+		if !found {
+			return nil, 0, fmt.Errorf("unknown name: %s (use the VMID of a deleted guest)", tok)
+		}
+	}
+	if len(ids) == 0 && len(ranges) == 0 {
+		return func(int) bool { return true }, 0, nil
+	}
+	if len(ids) == 1 && len(ranges) == 0 {
+		for id := range ids {
+			single = id
+		}
+	}
+	return func(vmid int) bool {
+		if ids[vmid] {
+			return true
+		}
+		for _, r := range ranges {
+			if vmid >= r[0] && vmid <= r[1] {
+				return true
+			}
+		}
+		return false
+	}, single, nil
+}
+
 // Tokens splits args on '.', ',' and spaces.
 func Tokens(args []string) []string {
 	var out []string

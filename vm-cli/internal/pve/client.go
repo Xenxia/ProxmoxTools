@@ -74,12 +74,20 @@ func boolParam(b bool) string {
 	return "0"
 }
 
-// flexInt decodes a number the API sends either as a JSON number or a string.
+// flexInt decodes a number the API sends as a JSON number, a string or a boolean.
 type flexInt int
 
 func (f *flexInt) UnmarshalJSON(b []byte) error {
 	s := strings.Trim(string(b), `"`)
 	if s == "" || s == "null" {
+		*f = 0
+		return nil
+	}
+	switch s {
+	case "true":
+		*f = 1
+		return nil
+	case "false":
 		*f = 0
 		return nil
 	}

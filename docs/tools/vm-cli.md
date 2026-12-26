@@ -1,10 +1,10 @@
 # vm-cli — spécification fonctionnelle
 
-> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v3.0.0
+> Commande installée : `vm` · Module Go : `vm-cli/` · Statut : v3.1.0
 
 ## Objectif
 
-Regrouper derrière une seule commande `vm` les opérations courantes sur les VM QEMU (`qm`) et les conteneurs LXC (`pct`), ainsi que les sauvegardes (`vzdump`), sans avoir à savoir si un identifiant correspond à une VM ou à un conteneur.
+Regrouper derrière une seule commande `vm` les opérations courantes sur les VM QEMU (`qm`) et les conteneurs LXC (`pct`), ainsi que les sauvegardes (`vzdump`) et leur restauration (`qmrestore`, `pct restore`), sans avoir à savoir si un identifiant correspond à une VM ou à un conteneur.
 
 ## Concepts
 
@@ -38,6 +38,8 @@ Les options peuvent être placées avant ou après les VMID (`vm destroy 101 --y
 | `vm reboot <sélecteur>` | Redémarre les invités en marche |
 | `vm clone <vmid> [newid]` | Clone un invité |
 | `vm backup <sélecteur>` | Sauvegarde `vzdump` |
+| `vm backup ls [sélecteur]`, `vm restore ls [sélecteur]` (alias `show`, `list`) | Sauvegardes disponibles et leur stockage |
+| `vm restore <vmid> [sauvegarde]` | Restaure une VM (`qmrestore`) ou un conteneur (`pct restore`) |
 | `vm destroy <sélecteur>` (alias `delete`, `rm`) | Supprime des invités arrêtés |
 | `vm console <vmid>` | Console d'un conteneur ou terminal série d'une VM |
 
@@ -106,6 +108,42 @@ Options : `stop --force, -f` (`forceStop=1`), `stop --kill, -k` (`status/stop`),
 - Une option non fournie garde la valeur du nœud (`/etc/vzdump.conf`).
 - En mode `stop`, demande confirmation si des invités sont en marche, sauf `--yes`.
 - Avec plusieurs invités, les templates sont ignorés.
+
+### `vm backup ls` et `vm restore ls`
+
+La même commande aux deux endroits. Options : `--storage, -s`, `--node, -n` (ce que ce nœud peut lire), `--type <vm|ct>`, `--json`.
+
+- Lit tous les stockages qui acceptent le contenu `backup`, y compris Proxmox Backup Server. Un stockage partagé n'est lu qu'une fois.
+- Colonnes : VMID, type, nom (`(deleted)` si l'invité n'existe plus), date, taille, stockage, nœud (si cluster), volume, notes. Tri par VMID puis de la plus récente à la plus ancienne.
+- Le sélecteur accepte le VMID d'un invité supprimé.
+- Un stockage illisible ou un nœud hors ligne donne un avertissement sur la sortie d'erreur, sans masquer le reste.
+
+### `vm restore <vmid> [sauvegarde] [<clé>=<valeur>...]`
+
+Regroupe `qmrestore` et `pct restore`. Le type est déduit de la sauvegarde.
+
+- `<vmid>` est l'invité à créer ou à écraser.
+- `[sauvegarde]` : un volume donné par `vm restore ls`, son nom de fichier, un chemin absolu sur le nœud, ou `-` pour l'entrée standard. Sans elle, la plus récente de `<vmid>`, ou de `--from <vmid>`.
+- Invité existant : refusé s'il est en marche ou d'un autre type ; sinon il faut retaper le VMID, ou `--force` (obligatoire sans terminal). Ses disques actuels sont perdus.
+- Nœud : celui de l'invité existant ; sinon `--node`, le nœud local s'il lit la sauvegarde, ou le premier qui la lit.
+- `<clé>=<valeur>` remplace un paramètre de la configuration sauvegardée (mêmes clés que `vm config set`). Les disques d'une VM ne sont pas remplaçables. Pour un CT, `rootfs=` et `mpN=` le sont (`rootfs` est alors obligatoire), ainsi que `unprivileged=`.
+- Entrée standard : l'API ne la lit pas, `vm` lance donc `qmrestore` ou `pct` sur le nœud local. `--type` est obligatoire, `rootfs=` aussi pour un CT, et la configuration d'une VM n'est pas modifiable.
+
+| Option | VM | CT | Rôle |
+|---|---|---|---|
+| `--storage, -s` | oui | oui | Stockage des disques (défaut Proxmox : celui d'origine pour une VM, `local` pour un CT) |
+| `--force, -f` (alias `--yes, -y`) | oui | oui | Écrase l'invité existant sans demander |
+| `--unique, -u` | oui | oui | Nouvelles adresses MAC |
+| `--start` | oui | oui | Démarre après la restauration |
+| `--pool` | oui | oui | Ajoute l'invité à un pool |
+| `--bwlimit` | oui | oui | Limite en KiB/s, `0` = aucune |
+| `--ha-managed` | oui | oui | Ajoute l'invité à la HA (versions récentes de Proxmox) |
+| `--allow-identity-mismatch` | oui | oui | Écrase un invité dont l'uid n'est pas celui de la sauvegarde (versions récentes) |
+| `--live-restore` | oui | non | Démarre tout de suite et restaure en arrière-plan (PBS) |
+| `--ignore-unpack-errors` | non | oui | Ignore les erreurs d'extraction |
+| `--password` | non | oui | Nouveau mot de passe root |
+| `--ssh-public-keys <fichier>` | non | oui | Clés SSH de root |
+| `--timeout` | oui | oui | Attente maximale (défaut `6h`) |
 
 ### `vm destroy <sélecteur>`
 

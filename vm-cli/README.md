@@ -19,6 +19,8 @@
 | `vm reboot <vmid>...` | Reboot running guests |
 | `vm clone <vmid> [newid] [--name] [--full] [--storage] [--target] ...` | Clone; without `newid` the next free VMID is used |
 | `vm backup <vmid>... [--storage] [--mode snapshot] [--compress zstd] [--notes]` | vzdump; unset options keep `/etc/vzdump.conf` |
+| `vm backup ls [vmid...] [--storage] [--node] [--type vm] [--json]` (aliases `show`, `list`) | Available backups and the storage they are on; same as `vm restore ls` |
+| `vm restore <vmid> [backup] [--from id] [--storage] [--unique] [--start] ... [key=value...]` | qmrestore and `pct restore`; without `backup`, the latest one. Overwriting a guest asks to type its VMID, or `--force` |
 | `vm destroy <vmid>... [--purge] [--yes]` (aliases `delete`, `rm`) | Delete stopped guests, after typing each VMID; `all` is refused |
 | `vm console <vmid>` | `pct console` / `qm terminal`, on the guest's node only |
 
@@ -39,13 +41,13 @@ export PVE_INSECURE=1               # only for a self-signed certificate
 vm list
 ```
 
-`console` is the only command that needs the node itself.
+Only `console` and a restore from stdin (`vm restore 120 -`) need the node itself.
 
 ## Code layout
 
 ```
 main.go                 entry point
-internal/pve/           Proxmox API: Backend (pvesh | HTTP), guests, tasks, vzdump
+internal/pve/           Proxmox API: Backend (pvesh | HTTP), guests, tasks, vzdump, restore
 internal/selector/      "100.101", "100-105", names, all -> guests
 internal/ui/            progress lines, colors, table, prompts
 internal/cli/           one file per command

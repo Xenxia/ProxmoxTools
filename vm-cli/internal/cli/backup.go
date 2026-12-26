@@ -13,9 +13,10 @@ import (
 )
 
 var cmdBackup = &cli.Command{
-	Name:      "backup",
-	Usage:     "back up VMs or containers with vzdump",
-	UsageText: "vm backup <vmid>... [--storage local] [--mode snapshot] [--compress zstd] [--notes '{{guestname}}']\n" + selectorHelp + "\nunset options keep the node defaults (/etc/vzdump.conf)",
+	Name:        "backup",
+	Usage:       "back up VMs or containers with vzdump",
+	UsageText:   "vm backup ls [vmid...]          list the backups and their storage\nvm backup <vmid>... [--storage local] [--mode snapshot] [--compress zstd] [--notes '{{guestname}}']\n" + selectorHelp + "\nunset options keep the node defaults (/etc/vzdump.conf)",
+	Subcommands: []*cli.Command{newArchiveList("backup")},
 	Flags: []cli.Flag{
 		&cli.StringFlag{Name: "storage", Aliases: []string{"s"}, Usage: "target storage (local, a PBS storage, ...)"},
 		&cli.StringFlag{Name: "mode", Aliases: []string{"m"}, Usage: "snapshot (no downtime), suspend or stop"},
